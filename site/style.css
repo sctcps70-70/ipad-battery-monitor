@@ -131,6 +131,19 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 
 /* 詳細視窗 */
 .detail { border: 0; border-radius: 18px; padding: 24px; width: min(640px, 94vw); box-shadow: 0 20px 60px rgba(0, 0, 0, .25); }
+.notify-dlg { width: min(760px, 96vw); }
+.notify-dlg .hint { margin: 6px 0 12px; }
+.nd { border: 1px solid #e3e0d8; border-radius: 12px; padding: 10px 14px 12px; margin: 0 0 12px; }
+.nd-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.nd-h input { width: 20px; height: 20px; }
+.nd-h small { color: var(--muted); }
+.nd-warn { color: var(--crit); font-weight: 700; }
+.nd-l { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.nd-s, .nd-b { display: block; width: 100%; margin-top: 3px; padding: 8px 10px; border: 1px solid #cfcac0; border-radius: 8px; font: inherit; font-size: 14px; color: inherit; box-sizing: border-box; }
+.nd-b { line-height: 1.5; resize: vertical; }
+.nd-actions { display: flex; justify-content: flex-end; gap: 10px; position: sticky; bottom: -24px; background: #fff; padding: 10px 0 4px; }
+.notify-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.stale-item .st + .st { margin-top: 0; }
 .detail::backdrop { background: rgba(20, 30, 30, .45); }
 .detail .close { position: absolute; right: 14px; top: 12px; border: 0; background: #f0eee9; width: 36px; height: 36px; border-radius: 50%; font-size: 16px; }
 .detail h3 { font-size: var(--fs-lg); padding-right: 40px; }
@@ -240,6 +253,7 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
   .ps-table th { background: none; border-bottom-width: 2px; }
   .ps-table tr { break-inside: avoid; }
   .ps-where b { display: block; font-size: 15pt; }
+  .ps-where b.ps-eid { font-size: 11pt; }
   .ps-num { font-size: 13pt; font-weight: 700; white-space: nowrap; text-align: center !important; }
   .ps-bat { display: inline-block; min-width: 14mm; padding: 0.8mm 1.5mm; border: 3px solid #555; border-radius: 1.5mm; text-align: center; }
   .ps-bat.ok { border-color: #1e9e55; } .ps-bat.low { border-color: #e8890c; } .ps-bat.crit { border-color: #d93025; } .ps-bat.stale { border-color: #9aa0a6; border-style: dashed; color: #555; }

@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.17.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.18.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -762,10 +762,10 @@
   // ── 平板車設定：車號固定，名稱（班級或用途）、格數可以改，存到借用系統的「平板車」工作表 ──
   function openCartDlg() {
     const defs = cartDefs();
-    const row = (c) => `<tr><td><input class="cd-no" type="number" min="1" value="${c.no || ''}" ${c.no ? 'readonly' : ''}></td><td><input class="cd-name" value="${esc(c.name || '')}" placeholder="${c.no ? `${c.no} 號車` : '例如：501 班'}"></td><td><input class="cd-slots" type="number" min="1" max="60" value="${c.slots || 30}"></td><td><input class="cd-note" value="${esc(c.note || '')}"></td></tr>`;
+    const row = (c) => `<tr><td><input class="cd-no" type="number" min="1" value="${c.no || ''}" ${c.no ? 'readonly' : ''}></td><td><input class="cd-name" value="${esc(c.name || '')}" placeholder="${c.no ? `${c.no} 號車` : '例如：501 班'}"></td><td><input class="cd-slots" type="number" min="1" max="60" value="${c.slots || 30}"></td><td><input class="cd-note" value="${esc(c.note || '')}"></td><td class="cd-code">${esc(c.code || '儲存後產生')}</td></tr>`;
     $('#cartBody').innerHTML = `<h3>🛒 平板車設定</h3>
-      <p class="hint">平板車名稱可以寫班級或用途，例如「501 班」「自然教室」。換班時只要改名稱，車上的平板不用動。名稱空白就顯示「N 號車」。</p>
-      <table class="cd-table"><thead><tr><th>車號</th><th>平板車名稱</th><th>格數</th><th>備註</th></tr></thead><tbody>${defs.map(row).join('')}</tbody></table>
+      <p class="hint">平板車名稱可以寫班級或用途，例如「501 班」「自然教室」。換班時只要改名稱，車上的平板不用動。名稱空白就顯示「N 號車」。「車輛代碼」是每台車固定的編號（QR Code 用），自動產生、不會變，貼紙不用重印。</p>
+      <table class="cd-table"><thead><tr><th>車號</th><th>平板車名稱</th><th>格數</th><th>備註</th><th title="每台車固定的代碼，QR Code 用；不會變">車輛代碼</th></tr></thead><tbody>${defs.map(row).join('')}</tbody></table>
       <p><button class="btn-ghost" type="button" id="cdAdd">＋ 新增一台車</button></p>
       <div class="nd-actions"><button class="btn-ghost" type="button" id="cdCancel">取消</button><button class="btn" type="button" id="cdSave">儲存</button></div>`;
     $('#cdAdd').onclick = () => { const no = Math.max(0, ...cartDefs().map((c) => c.no), ...[...document.querySelectorAll('.cd-no')].map((x) => Number(x.value) || 0)) + 1; $('#cartBody tbody').insertAdjacentHTML('beforeend', row({ no: 0, slots: 30 }).replace('value=""', `value="${no}"`)); };

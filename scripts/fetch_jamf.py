@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def load_config(path=None):
     """讀 config.json（學校名稱、分車、門檻），並設定下面會用到的全域值。"""
-    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, OTHER, INTO
+    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, OTHER, INTO, OVERRIDES
     CFG = json.load(open(path or os.path.join(ROOT, "config.json"), encoding="utf-8"))
     th = CFG.get("thresholds", {})
     LOW = th.get("low", 50)                  # 低於這個百分比 → 需要追蹤
@@ -49,6 +49,8 @@ def load_config(path=None):
     CARTS = [(c["prefix"].upper(), c["label"], c.get("kind", "student")) for c in CFG.get("carts", [])]
     # 老師機放進某台車的固定格子，例如 TEA01 → 1-STU 的 30 號（config 的 "into": {"prefix": "{n}-STU", "slot": 30}）
     INTO = {c["prefix"].upper(): c["into"] for c in CFG.get("carts", []) if c.get("into")}
+    # Jamf 名稱沒寫車號的平板，手動指定位置，例如 "iPad 098": "7-STU08"
+    OVERRIDES = {k.strip().upper(): v for k, v in CFG.get("nameOverrides", {}).items()}
     OTHER = CFG.get("otherLabel", "其他")
     return CFG
 
@@ -151,7 +153,8 @@ def classify(username: str, name: str):
 
 def place(username: str, name: str):
     """分車＋把老師機放進它那台車的固定格子。回傳 (cart, label, kind, slot, teacher)"""
-    cart, label, kind, slot = classify(username, name)
+    fixed = OVERRIDES.get((name or "").strip().upper())
+    cart, label, kind, slot = classify(fixed, name) if fixed else classify(username, name)
     into = INTO.get(cart)
     if into and slot is not None:
         target = into["prefix"].replace("{n}", str(slot)).upper()

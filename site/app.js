@@ -6,13 +6,13 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.9.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.10.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
     night: { t: '半夜沒充飽', c: 'var(--night)' },
     persist: { t: '連續低電量', c: 'var(--crit)' },
-    stale: { t: '很久沒回報', c: 'var(--stale)' },
+    stale: { t: '很久沒更新電量', c: 'var(--stale)' },
   };
   const PROBLEM = ['critical', 'low', 'night', 'persist'];
   let data = null;
@@ -31,7 +31,7 @@
     return 'var(--ok)';
   }
   function ago(iso) {
-    if (!iso) return '從未回報';
+    if (!iso) return '從未更新電量';
     const m = Math.max(0, (Date.now() - Date.parse(iso)) / 60000);
     if (m < 1) return '剛剛';
     if (m < 60) return `${Math.round(m)} 分鐘前`;
@@ -75,15 +75,15 @@
     const cls = l ? (l.overdue ? 'over' : 'lent') : (['可借用'].includes(d.equip.status) ? 'free' : 'off');
     return `<span class="loan-badge ${cls}">${esc(loanText(d))}</span>`;
   };
-  // 很久沒回報：每個清單都附上排除方式
+  // 很久沒更新電量：每個清單都附上排除方式
   const STALE_FIX = [
     '找到平板：狀態是「借出中」就先聯絡借用人帶回或開機；在車上就看是不是放錯格。',
     '開機充電：按住電源鍵開機；沒反應就插電充 15 分鐘再開機。',
     '連上 Wi-Fi：到「設定 → Wi-Fi」確認連上學校網路（不是手機熱點）。',
-    '等它回報：開機連網後保持亮螢幕幾分鐘，下一輪（約 30 分鐘）就會更新；急的話請資訊組在 Jamf 按「更新清查」。',
-    '還是沒回報：可能被移除管理描述檔、送修或遺失，請交給資訊組檢查。',
+    '等它更新電量：開機連網後保持亮螢幕幾分鐘，下一輪（約 30 分鐘）就會更新；急的話請資訊組在 Jamf 按「更新清查」。',
+    '還是沒更新電量：可能被移除管理描述檔、送修或遺失，請交給資訊組檢查。',
   ];
-  const staleFixHtml = (cls) => `<div class="${cls}"><b>🔧 沒回報的排除方式</b><ol>${STALE_FIX.map((t) => `<li>${t}</li>`).join('')}</ol></div>`;
+  const staleFixHtml = (cls) => `<div class="${cls}"><b>🔧 沒更新電量的排除方式</b><ol>${STALE_FIX.map((t) => `<li>${t}</li>`).join('')}</ol></div>`;
 
   function toast(msg) {
     const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -143,7 +143,7 @@
       { n: data.devices.filter((d) => d.kind === 'student' && d.flags.includes('critical') && !d.flags.includes('stale')).length, l: `學生機低於 ${th.critical}%`, sub: '最優先處理', c: 'var(--crit)', go: '#todo' },
       { n: data.devices.filter((d) => d.flags.includes('night')).length, l: '半夜沒充飽', sub: `${nightRange()} 回報不到 ${th.nightFull}%`, c: 'var(--night)', go: '#todo' },
       { n: lowAll, l: `全校低於 ${th.low}%`, sub: `含老師機・共 ${s.total} 台`, c: 'var(--low)', go: '#carts' },
-      { n: s.stale, l: `${staleDays()} 天以上沒回報`, sub: '電量資料已過期', c: 'var(--stale)', go: '#staleList' },
+      { n: s.stale, l: `${staleDays()} 天以上沒更新電量`, sub: '電量資料已過期', c: 'var(--stale)', go: '#staleList' },
     ];
     $('#tiles').innerHTML = tiles.map((t, i) => `<button class="tile" data-go="${t.go}" style="--c:${t.c}"><div class="num">${t.n}</div><div class="lbl">${t.l}</div><small>${t.sub}</small></button>`).join('');
     $('#tiles').querySelectorAll('.tile').forEach((b) => b.addEventListener('click', () => {
@@ -186,7 +186,7 @@
       const cl = list[0] && list[0].kind === 'student' ? cartLoanOf(cartNo(list[0])) : null;
       const lentN = list.filter(lentTo).length;
       return `<div class="cart${data.loanLinked ? ' linked' : ''}"><div class="cart-head"><h3>${esc(k)}</h3>
-        <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : '・正常'}${stale ? `・${stale} 台沒回報` : ''}${lentN && !cl ? `・借出 ${lentN} 台` : ''}</span></div>
+        <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : '・正常'}${stale ? `・${stale} 台沒更新電量` : ''}${lentN && !cl ? `・借出 ${lentN} 台` : ''}</span></div>
         ${cl ? `<div class="cart-loan${cl.overdue ? ' over' : ''}">🚚 整車借出：${esc(maskName(cl.name))}${cl.unit ? `（${esc(cl.unit)}）` : ''}・應還 ${esc(cl.due || '—')}${cl.overdue ? '・已逾期' : ''}</div>` : ''}
         <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''} ${lentTo(d) ? 'lent' : ''} ${d.equip && !lentTo(d) && !['可借用'].includes(d.equip.status) ? 'off' : ''}"
           style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}：${d.battery ?? '?'}%（${ago(d.reportedAt)}回報）${d.equip ? `\n${esc(loanText(d))}` : ''}">
@@ -196,14 +196,14 @@
 
   function renderStale() {
     const all = data.devices.filter((d) => d.flags.includes('stale'));
-    if (!all.length) { $('#staleList').innerHTML = `<div class="empty">全部平板 ${staleDays()} 天內都有回報 👍</div>`; return; }
+    if (!all.length) { $('#staleList').innerHTML = `<div class="empty">全部平板 ${staleDays()} 天內都有更新電量 👍</div>`; return; }
     // 跟充電車總覽一樣依車分組（照 config.json 的車子順序），車內依格號排
     $('#staleList').innerHTML = cartGroups().map(([label, list]) => {
       const st = list.filter((d) => d.flags.includes('stale'));
       if (!st.length) return '';
       const items = st.map((d) => `<button class="stale-item" data-id="${d.id}" type="button" title="${esc(d.name)}">${d.kind === 'other' ? esc(d.name) : `${slotNo(d)} 號`}<small>${d.battery ?? '?'}%・${ago(d.reportedAt)}</small>${d.equip ? `<small class="st">${esc(loanText(d))}</small>` : ''}</button>`).join('');
       return `<div class="cart stale-cart"><div class="cart-head"><h3>${esc(label)}</h3>
-        <span class="sum">${st.length} 台沒回報・共 ${list.length} 台</span></div>
+        <span class="sum">${st.length} 台沒更新電量・共 ${list.length} 台</span></div>
         <div class="stale-items">${items}</div>${staleFixHtml('stale-fix')}</div>`;
     }).join('');
   }
@@ -228,7 +228,7 @@
   }
 
   function advice(d) {
-    if (d.flags.includes('stale')) return `這台超過 ${staleDays()} 天沒回報，電量是舊資料。請找到平板，接上充電線開機並連上 Wi-Fi，回報後就會更新。`;
+    if (d.flags.includes('stale')) return `這台超過 ${staleDays()} 天沒更新電量，電量是舊資料。請找到平板，接上充電線開機並連上 Wi-Fi，回報後就會更新。`;
     if (d.flags.includes('night')) return '這台半夜在充電車上卻沒充飽，最可能是：充電線沒插緊、充電線或接頭壞了、或那一格的插座沒電。可以換一條線試試看。';
     if (d.flags.includes('persist')) return `連續兩次回報都低於 ${data.thresholds.low}% 而且沒有回升，表示它沒有在充電。請檢查充電線是否插好、線材是否損壞。`;
     if (d.flags.includes('critical')) return '電量非常低，下一堂課可能撐不住。如果它現在在充電車上，請確認充電線有插好（螢幕應該會出現充電閃電符號）。';
@@ -333,6 +333,12 @@
   const MARK = { critical: '危', low: '低', night: '夜', persist: '續', stale: '久' };
   const isProblem = (d) => !d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f));
   const marks = (d) => (d.flags.includes('stale') ? ['stale'] : d.flags.filter((f) => MARK[f])).map((f) => MARK[f]).join('');
+  // 列印用的顏色等級：紅 → 橘 → 夜/續 → 灰（沒更新電量）→ 綠
+  const level = (d) => d.flags.includes('stale') ? 'stale' : d.flags.includes('critical') ? 'crit' : (d.battery ?? 0) < data.thresholds.low ? 'low' : 'ok';
+  const RANK = { crit: 0, low: 1, ok: 3, stale: 4 };
+  const rank = (d) => (level(d) === 'ok' && isProblem(d) ? 2 : RANK[level(d)]);
+  const bySeverity = (a, b) => rank(a) - rank(b) || (a.battery ?? 999) - (b.battery ?? 999);
+  const numCell = (d) => `<td class="ps-num"><span class="ps-bat ${level(d)}">${d.battery ?? '?'}%</span></td>`;
   const cartIndex = (label) => { const i = (data.carts || []).indexOf(label); return i < 0 ? 999 : i; };
 
   function cartGroups() {
@@ -351,11 +357,7 @@
   const teacherOf = (n) => data.devices.filter((d) => d.kind === 'teacher' && d.slot === n);
 
   function slotCell(d, th, label) {
-    let cls;
-    if (d.flags.includes('stale')) cls = 'stale';
-    else if (d.flags.includes('critical')) cls = 'crit';
-    else if ((d.battery ?? 0) < th.low) cls = 'low';
-    else cls = 'ok';
+    let cls = level(d);
     if (isProblem(d)) cls += ' flag';
     return `<div class="ps-slot ${cls}"><span class="n">${label ?? slotNo(d)}</span><span class="v">${d.battery ?? '?'}%</span><span class="m">${marks(d) || '&nbsp;'}</span>${lentTo(d) ? `<span class="w">${esc(maskName(lentTo(d).name))}</span>` : ''}${isProblem(d) ? '<span class="box">□</span>' : ''}</div>`;
   }
@@ -369,20 +371,21 @@
     const stale = list.filter((d) => d.flags.includes('stale')).length;
     const row = (d, where) => `<tr>
       <td class="ps-where"><b>${where}</b></td>
-      <td class="ps-num">${d.battery ?? '?'}%</td>
+      ${numCell(d)}
       <td>${d.flags.filter((f) => FLAG[f] && f !== 'stale').map((f) => FLAG[f].t).join('、')}</td>
-      <td class="ps-small">${esc(d.name)}<br>${when(d.reportedAt)} 回報${d.equip ? `<br>${esc(loanText(d))}` : ''}</td>
+      <td class="ps-small">${esc(d.name)}<br>${when(d.reportedAt)} 更新電量${d.equip ? `<br>${esc(loanText(d))}` : ''}</td>
       <td class="ps-checks">□ 換線後會充　□ 換一格會充<br>□ 平板充電孔　□ 其他：＿＿＿＿</td></tr>`;
-    const rows = todo.map((d) => row(d, `${slotNo(d)} 號`)).join('') + teacherTodo.map((d) => row(d, '老師機')).join('');
+    const rows = todo.map((d) => [d, `${slotNo(d)} 號`]).concat(teacherTodo.map((d) => [d, '老師機']))
+      .sort((a, b) => bySeverity(a[0], b[0])).map(([d, w]) => row(d, w)).join('');
     const count = todo.length + teacherTodo.length;
     const cells = list.map((d) => slotCell(d, th)).join('') + teachers.map((d) => slotCell(d, th, '老師')).join('');
     return `<section class="ps-page">
       <header class="ps-head"><h1>🔌 ${esc(label)} 巡車單${cartLoanOf(n) ? `<small>（整車借出：${esc(who(cartLoanOf(n)))}・應還 ${esc(cartLoanOf(n).due || '—')}）</small>` : ''}</h1>
-        <p>${esc(school)}・資料時間 ${when(data.generatedAt)}・列印時間 ${now}・共 ${list.length + teachers.length} 台・要檢查 ${count} 台${stale ? `・沒回報 ${stale} 台` : ''}</p></header>
+        <p>${esc(school)}・資料時間 ${when(data.generatedAt)}・列印時間 ${now}・共 ${list.length + teachers.length} 台・要檢查 ${count} 台${stale ? `・沒更新電量 ${stale} 台` : ''}</p></header>
       ${legend}
       <h2>一、要檢查的平板（${count} 台）</h2>
-      ${count ? `<table class="ps-table"><thead><tr><th>號碼</th><th>電量</th><th>問題</th><th>裝置名稱／回報時間</th><th>現場檢查結果</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ps-empty">這台車目前沒有需要檢查的平板 🎉</p>'}
-      ${stale ? `<p class="ps-note">另有 ${stale} 台 ${staleDays()} 天以上沒回報：${list.filter((d) => d.flags.includes('stale')).map((d) => `${slotNo(d)} 號${lentTo(d) ? `（借給 ${esc(who(lentTo(d)))}）` : ''}`).join('、')}。格子圖中以「久」與虛線框標示。</p>${staleFixHtml('ps-fix')}` : ''}
+      ${count ? `<table class="ps-table"><thead><tr><th>號碼</th><th>電量</th><th>問題</th><th>裝置名稱／電量更新時間</th><th>現場檢查結果</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ps-empty">這台車目前沒有需要檢查的平板 🎉</p>'}
+      ${stale ? `<p class="ps-note">另有 ${stale} 台 ${staleDays()} 天以上沒更新電量：${list.filter((d) => d.flags.includes('stale')).map((d) => `${slotNo(d)} 號${lentTo(d) ? `（借給 ${esc(who(lentTo(d)))}）` : ''}`).join('、')}。格子圖中以「久」與虛線框標示。</p>${staleFixHtml('ps-fix')}` : ''}
       <h2>二、格子圖（號碼＝平板編號）</h2>
       <section class="ps-cart"><div class="ps-grid">${cells}</div></section>
       <p class="ps-foot">印出後電量仍會變動，以現場平板右上角的電量為準；修好的平板當晚充飽後，網頁上的標記會自動消失。</p>
@@ -396,23 +399,40 @@
     return [...g.entries()].sort((a, b) => who(lentTo(a[1][0])).localeCompare(who(lentTo(b[1][0])), 'zh-Hant'));
   }
 
+  // 借用人那幾台車的格子圖：自己的平板有顏色，別人的灰色
+  function mineCarts(mine) {
+    const ids = new Set(mine.map((d) => d.id));
+    const th = data.thresholds;
+    const nos = [...new Set(mine.map((d) => (d.kind === 'teacher' ? d.slot : cartNo(d))).filter((n) => n != null))];
+    return nos.sort((a, b) => a - b).map((n) => {
+      const all = cartGroups().find(([, l]) => l[0].kind === 'student' && cartNo(l[0]) === n);
+      const list = all ? all[1] : [];
+      const cell = (d, lab) => (ids.has(d.id) ? slotCell(d, th, lab) : `<div class="ps-slot other"><span class="n">${lab ?? slotNo(d)}</span></div>`);
+      const label = all ? all[0] : `${n} 號車`;
+      const cnt = mine.filter((d) => (d.kind === 'teacher' ? d.slot : cartNo(d)) === n).length;
+      return `<section class="ps-cart"><h3>${esc(label)}<small>您借了 ${cnt} 台</small></h3><div class="ps-grid">${list.map((d) => cell(d)).join('')}${teacherOf(n).map((d) => cell(d, '老師')).join('')}</div></section>`;
+    }).join('');
+  }
+
   // 一位借用人一張：他借的平板、電量、問題與處理方式
   function borrowerPage(list, school, now) {
     const l = lentTo(list[0]);
-    const sorted = list.slice().sort((a, b) => cartIndex(a.cartLabel) - cartIndex(b.cartLabel) || (a.slot ?? 999) - (b.slot ?? 999));
+    const sorted = list.slice().sort((a, b) => bySeverity(a, b) || cartIndex(a.cartLabel) - cartIndex(b.cartLabel) || (a.slot ?? 999) - (b.slot ?? 999));
     const bad = sorted.filter((d) => isProblem(d) || d.flags.includes('stale'));
     const rows = sorted.map((d) => `<tr>
       <td class="ps-where">${esc(d.equip.equipName.replace(/\(.*\)$/, ''))}<b>${esc(d.cartLabel)} ${slotNo(d)} 號</b></td>
-      <td class="ps-num">${d.battery ?? '?'}%</td>
+      ${numCell(d)}
       <td>${d.flags.filter((f) => FLAG[f]).map((f) => FLAG[f].t).join('、') || '正常'}</td>
-      <td class="ps-small">${when(d.reportedAt)} 回報<br>${esc(d.equip.status)}</td>
+      <td class="ps-small">${when(d.reportedAt)} 更新電量<br>${esc(d.equip.status)}</td>
       <td class="ps-checks">□ 已充電　□ 已開機連網<br>□ 已歸還　□ 其他：＿＿＿＿</td></tr>`).join('');
     const stale = sorted.filter((d) => d.flags.includes('stale')).length;
     return `<section class="ps-page">
       <header class="ps-head"><h1>📋 借用人平板清單：${esc(who(l))}</h1>
         <p>${esc(school)}・資料時間 ${when(data.generatedAt)}・列印時間 ${now}・借用 ${sorted.length} 台・要處理 ${bad.length} 台・應還 ${esc(l.due || '—')}${l.overdue ? '（已逾期）' : ''}</p></header>
-      <table class="ps-table"><thead><tr><th>設備／位置</th><th>電量</th><th>問題</th><th>回報時間／狀態</th><th>處理結果</th></tr></thead><tbody>${rows}</tbody></table>
+      <table class="ps-table"><thead><tr><th>設備／位置</th><th>電量</th><th>問題</th><th>電量更新時間／狀態</th><th>處理結果</th></tr></thead><tbody>${rows}</tbody></table>
       ${stale ? staleFixHtml('ps-fix') : ''}
+      <h2>充電車總覽（框起來的是您借的平板，灰色是別人的）</h2>
+      ${mineCarts(sorted)}
       <p class="ps-foot">電量會持續變動，以平板右上角的電量為準。有問題的平板請充電、開機連上學校 Wi-Fi；處理不了請帶到資訊組。</p>
     </section>`;
   }
@@ -435,8 +455,8 @@
     const now = new Date().toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const legend = `<div class="ps-legend">
       <span><i class="ps-ok"></i>${th.low}% 以上</span><span><i class="ps-low"></i>${th.critical}–${th.low - 1}%</span>
-      <span><i class="ps-crit"></i>低於 ${th.critical}%</span><span><i class="ps-stale"></i>${staleDays()} 天以上沒回報</span>
-      <span class="ps-key">粗框＋□＝要檢查　危＝低於 ${th.critical}%　低＝低於 ${th.low}%　夜＝半夜沒充飽　續＝連續低電量　久＝很久沒回報</span></div>`;
+      <span><i class="ps-crit"></i>低於 ${th.critical}%</span><span><i class="ps-stale"></i>${staleDays()} 天以上沒更新電量</span>
+      <span class="ps-key">粗框＋□＝要檢查　危＝低於 ${th.critical}%　低＝低於 ${th.low}%　夜＝半夜沒充飽　續＝連續低電量　久＝很久沒更新電量</span></div>`;
     const pick = ($('#printCart') && $('#printCart').value) || '';
     if (pick.startsWith('borrower:')) {
       const k = pick.slice(9);

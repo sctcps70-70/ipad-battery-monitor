@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.11.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.12.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -49,7 +49,7 @@
     const m = /(?:^|[-_])(\d+)[-_](\d+)$/.exec(d.name || '');
     return m && Number(m[2]) === d.slot ? `${Number(m[1])}-${String(d.slot).padStart(2, '0')}` : String(d.slot).padStart(2, '0');
   };
-  const where = (d) => d.kind === 'other' ? d.name : `${d.cartLabel}${d.slot != null ? ` ${slotNo(d)} 號` : ''}`;
+  const where = (d) => d.kind === 'other' ? d.name : `${d.cartLabel}${d.slot != null ? ` ${slotNo(d)} 號` : ''}${d.teacher ? '（老師機）' : ''}`;
   const doneKey = (d) => `${d.id}@${d.reportedAt}`;
   const isDone = (d) => !!done[doneKey(d)];
   // 待檢查卡片：電量還夠、只是半夜沒充飽的，改用紫色（跟「半夜沒充飽」標籤同色），避免綠色被誤會成沒問題
@@ -132,7 +132,7 @@
 
   function todoItems() {
     return data.devices
-      .filter((d) => (d.kind === 'student' || (pref.showTeacher && d.kind === 'teacher')))
+      .filter((d) => ((d.kind === 'student' && (!d.teacher || pref.showTeacher)) || (pref.showTeacher && d.kind === 'teacher')))
       .filter((d) => !d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)))
       .sort((a, b) => (isDone(a) - isDone(b)) || ((b.flags.includes('critical') || b.flags.includes('persist')) - (a.flags.includes('critical') || a.flags.includes('persist'))) || (a.battery - b.battery));
   }
@@ -192,7 +192,7 @@
         ${cl ? `<div class="cart-loan${cl.overdue ? ' over' : ''}">🚚 整車借出：${esc(maskName(cl.name))}${cl.unit ? `（${esc(cl.unit)}）` : ''}・應還 ${esc(cl.due || '—')}${cl.overdue ? '・已逾期' : ''}</div>` : ''}
         <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''} ${lentTo(d) ? 'lent' : ''} ${d.equip && !lentTo(d) && !['可借用'].includes(d.equip.status) ? 'off' : ''}"
           style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}${eid(d) ? `（${esc(eid(d))}）` : ''}：${d.battery ?? '?'}%（${ago(d.reportedAt)}更新電量）${d.equip ? `\n${esc(loanText(d))}` : ''}">
-          <span class="n">${slotNo(d)}</span><span class="v">${d.battery ?? '?'}</span>${lentTo(d) ? `<span class="who">${esc(maskName(lentTo(d).name))}</span>` : (d.equip && !['可借用'].includes(d.equip.status) ? `<span class="who off">${esc(d.equip.status)}</span>` : (data.loanLinked ? '<span class="who free">可借</span>' : ''))}</button>`).join('')}</div></div>`;
+          <span class="n">${slotNo(d)}${d.teacher ? '<small class="tch">師</small>' : ''}</span><span class="v">${d.battery ?? '?'}</span>${lentTo(d) ? `<span class="who">${esc(maskName(lentTo(d).name))}</span>` : (d.equip && !['可借用'].includes(d.equip.status) ? `<span class="who off">${esc(d.equip.status)}</span>` : (data.loanLinked ? '<span class="who free">可借</span>' : ''))}</button>`).join('')}</div></div>`;
     }).join('');
   }
 
@@ -398,7 +398,7 @@
   function slotCell(d, th, label) {
     let cls = level(d);
     if (isProblem(d)) cls += ' flag';
-    return `<div class="ps-slot ${cls}"><span class="n">${label ?? slotNo(d)}</span><span class="v">${d.battery ?? '?'}%</span><span class="m">${marks(d) || '&nbsp;'}</span>${lentTo(d) ? `<span class="w">${esc(maskName(lentTo(d).name))}</span>` : ''}${isProblem(d) ? '<span class="box">□</span>' : ''}</div>`;
+    return `<div class="ps-slot ${cls}"><span class="n">${label ?? slotNo(d)}${d.teacher ? '師' : ''}</span><span class="v">${d.battery ?? '?'}%</span><span class="m">${marks(d) || '&nbsp;'}</span>${lentTo(d) ? `<span class="w">${esc(maskName(lentTo(d).name))}</span>` : ''}${isProblem(d) ? '<span class="box">□</span>' : ''}</div>`;
   }
 
   // 一台車一張：上面是這台車要檢查的平板，下面是這台車的格子圖
@@ -446,7 +446,7 @@
     return nos.sort((a, b) => a - b).map((n) => {
       const all = cartGroups().find(([, l]) => l[0].kind === 'student' && cartNo(l[0]) === n);
       const list = all ? all[1] : [];
-      const cell = (d, lab) => (ids.has(d.id) ? slotCell(d, th, lab) : `<div class="ps-slot other"><span class="n">${lab ?? slotNo(d)}</span></div>`);
+      const cell = (d, lab) => (ids.has(d.id) ? slotCell(d, th, lab) : `<div class="ps-slot other"><span class="n">${lab ?? slotNo(d)}${d.teacher ? '師' : ''}</span></div>`);
       const label = all ? all[0] : `${n} 號車`;
       const cnt = mine.filter((d) => (d.kind === 'teacher' ? d.slot : cartNo(d)) === n).length;
       return `<section class="ps-cart"><h3>${esc(label)}<small>您借了 ${cnt} 台</small></h3><div class="ps-grid">${list.map((d) => cell(d)).join('')}${teacherOf(n).map((d) => cell(d, '老師')).join('')}</div></section>`;

@@ -191,6 +191,7 @@ function checkData() {
 // （不是 Jamf 行動裝置 ID）。對到後一律用借用系統的「設備編號」（PC000258）當唯一識別。
 // 指令碼屬性 LOAN_SHEET_ID：equipment-loan 的試算表 ID（只讀，不會改借用資料）
 var LOAN_SHEETS = { equipment: '設備清冊', loans: '借用紀錄', users: '使用者' };
+var SERIAL_COL = 14;  // 設備清冊第 14 欄「硬體序號」（接在「車內編號」後面）
 var ACTIVE_LOAN = ['借出中', '逾期'];
 
 function loanPhone_(v) { var p = String(v == null ? '' : v).trim().replace(/[^0-9+]/g, ''); if (/^9\d{8}$/.test(p)) p = '0' + p; return p; }
@@ -218,14 +219,14 @@ function loanIndex_() {
     var p = loanPhone_(r[0]); if (p && r[2] && r[7] !== false) emails[borrowerKey_(p)] = String(r[2]).trim();
   });
   var today = ymd_(new Date());
-  var byNo = {}, byCart = {};
+  var byNo = {}, byCart = {}, bySerial = {};
   var loanOf = function (r) {
     var loan = loans[String(r[8] || '').trim()];
     if (!loan || ACTIVE_LOAN.indexOf(loan.status) < 0) return null;
     return { name: loan.name, unit: loan.unit, seat: loan.seat, out: loan.out, due: loan.due,
       overdue: !!loan.due && loan.due < today, bk: borrowerKey_(loan.phone), hasEmail: !!emails[borrowerKey_(loan.phone)] };
   };
-  read(LOAN_SHEETS.equipment).forEach(function (r) {
+  read(LOAN_SHEETS.equipment).forEach(function (r, i) {
     var name = String(r[1] || '');
     var c = /平板車#(\d+)/.exec(name);
     if (c) {  // 整車借用：「105IT-平板車#8(含平板8-121~8-150…)」
@@ -234,13 +235,15 @@ function loanIndex_() {
     }
     var m = /平板電腦#(\d+)-(\d+)/.exec(name);
     if (!m) return;
-    var info = { equipId: String(r[0]).trim(), equipName: name.trim(), status: String(r[7] || '').trim(), loanCart: Number(m[1]) };
+    var info = { equipId: String(r[0]).trim(), equipName: name.trim(), status: String(r[7] || '').trim(), loanCart: Number(m[1]),
+      serial: String(r[SERIAL_COL - 1] || '').trim().toUpperCase(), row: i + 2 };
     var loan = loanOf(r);
     if (loan) info.loan = loan;
     var k = String(Number(m[2]));
     (byNo[k] || (byNo[k] = [])).push(info);
+    if (info.serial) bySerial[info.serial] = info;
   });
-  return { byNo: byNo, byCart: byCart, emails: emails };
+  return { byNo: byNo, byCart: byCart, bySerial: bySerial, emails: emails };
 }
 
 /** Jamf 裝置名稱裡的流水號：「iPad 124_8-STU04」→ 124 */
@@ -251,6 +254,8 @@ function jamfNo_(d) {
 
 /** 找這台平板在借用系統的設備：流水號對；同號有兩筆時再用車號分辨 */
 function findEquip_(d, idx) {
+  var sn = String(d.serial || '').trim().toUpperCase();
+  if (sn && idx.bySerial && idx.bySerial[sn]) return idx.bySerial[sn];  // 有序號就用序號（最準）
   var no = jamfNo_(d);
   var list = no ? idx.byNo[no] : null;
   if (!list || !list.length) return null;
@@ -387,5 +392,34 @@ function checkLoanLink() {
   });
   console.log('Jamf 平板 ' + (d.devices || []).length + ' 台，借用系統對到 ' + matched + ' 台，車號一致 ' + same + ' 台');
   if (diff.length) console.log('車號不一致：\n' + diff.join('\n'));
+  if (miss.length) console.log('借用系統找不到：' + miss.join('、'));
+}
+
+/** 一次性：把 Jamf 的硬體序號寫進借用系統「設備清冊」第 14 欄「硬體序號」。
+ *  只填空白的格子，已經有序號的不覆蓋；對不上或衝突的列在執行記錄。在編輯器選 fillSerials 執行。 */
+function fillSerials() {
+  var ss = SpreadsheetApp.openById(prop_('LOAN_SHEET_ID'));
+  var sh = ss.getSheetByName(LOAN_SHEETS.equipment);
+  if (sh.getMaxColumns() < SERIAL_COL) sh.insertColumnsAfter(sh.getMaxColumns(), SERIAL_COL - sh.getMaxColumns());
+  var head = sh.getRange(1, SERIAL_COL);
+  var title = String(head.getValue()).trim();
+  if (!title) head.setValue('硬體序號');
+  else if (title !== '硬體序號' && title !== '序號') throw new Error('設備清冊第 ' + SERIAL_COL + ' 欄已經是「' + head.getValue() + '」，請先確認');
+  var idx = loanIndex_();
+  var d = JSON.parse(readData_() || '{"devices":[]}');
+  var noSerial = 0, written = 0, same = 0, conflict = [], miss = [], used = {};
+  (d.devices || []).forEach(function (x) {
+    if (!x.serial) { noSerial++; return; }
+    var info = findEquip_(x, idx);
+    if (!info) { miss.push(x.name + '（' + x.serial + '）'); return; }
+    if (used[info.equipId]) { conflict.push(info.equipId + ' 同時對到 ' + used[info.equipId] + ' 和 ' + x.name); return; }
+    used[info.equipId] = x.name;
+    if (info.serial === x.serial) { same++; return; }
+    if (info.serial && info.serial !== x.serial) { conflict.push(info.equipId + ' 已填 ' + info.serial + '，Jamf ' + x.name + ' 是 ' + x.serial); return; }
+    sh.getRange(info.row, SERIAL_COL).setValue(x.serial);
+    written++;
+  });
+  console.log('寫入序號 ' + written + ' 筆，原本就正確 ' + same + ' 筆，Jamf 沒有序號 ' + noSerial + ' 台');
+  if (conflict.length) console.log('需要確認：\n' + conflict.join('\n'));
   if (miss.length) console.log('借用系統找不到：' + miss.join('、'));
 }

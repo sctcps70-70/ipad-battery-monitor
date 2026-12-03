@@ -268,6 +268,7 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 .login-card { width: min(420px, 100%); background: var(--card); border-radius: 20px; padding: 32px 28px; box-shadow: 0 12px 40px rgba(0,0,0,.08); text-align: center; line-height: 1.7; }
 .login-card h1 { font-size: 24px; margin: 10px 0 4px; }
 .login-card p { color: var(--muted); margin: 0 0 20px; }
+.login-card .login-alt { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); line-height: 1.7; }
 .login-card .login-msg { color: var(--crit); font-weight: 700; min-height: 1.7em; margin: 14px 0 0; }
 #gsiBtn { display: flex; justify-content: center; min-height: 44px; }
 .login-user { font-size: var(--fs-sm, 15px); color: var(--muted); }

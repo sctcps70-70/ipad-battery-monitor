@@ -190,6 +190,19 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 .tab-n:empty { display: none; }
 .panel[hidden] { display: none; }
 
+/* 借用系統狀態 */
+.loan-badge { display: inline-block; font-size: .82em; padding: 2px 8px; border-radius: 999px; margin: 2px 4px 0 0; background: #eef1f4; color: #3c4a52; }
+.loan-badge.lent { background: #e6efff; color: #1d4ed8; }
+.loan-badge.over { background: #fde8e6; color: var(--crit); font-weight: 700; }
+.loan-badge.off { background: #f1eee8; color: #7a6a4f; }
+.slot { position: relative; }
+.lent-dot { position: absolute; top: -7px; right: -6px; z-index: 1; font-size: 10px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: #1d4ed8; color: #fff; }
+.lent-dot.off { background: #8a8f94; }
+.lent-key { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: #1d4ed8; color: #fff; }
+.stale-item .st { display: block; margin-left: 0; font-size: .85em; }
+.stale-fix { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: #fff8e6; border: 1px solid #f3dca4; font-size: var(--fs-sm); line-height: 1.6; }
+.stale-fix ol { margin: 4px 0 0; padding-left: 1.4em; }
+
 /* 管理者登入畫面 */
 .login-gate { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: var(--bg); }
 .login-gate[hidden] { display: none; }
@@ -223,6 +236,8 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
   .ps-small { font-size: 8.5pt; color: #333; }
   .ps-checks { font-size: 9.5pt; line-height: 1.7; white-space: nowrap; }
   .ps-note, .ps-empty, .ps-foot { font-size: 9.5pt; color: #333; }
+  .ps-fix { border: 1px solid #999; border-radius: 2mm; padding: 2mm 3mm; margin: 2mm 0; font-size: 9.5pt; line-height: 1.5; break-inside: avoid; }
+  .ps-fix ol { margin: 1mm 0 0; padding-left: 5mm; }
   .ps-carts { display: grid; grid-template-columns: 1fr; gap: 4mm; }
   .ps-cart { break-inside: avoid; border: 1px solid #999; border-radius: 2mm; padding: 2mm 3mm 3mm; }
   .ps-cart h3 { font-size: 12pt; margin: 0 0 2mm; }

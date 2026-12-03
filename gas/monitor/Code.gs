@@ -214,19 +214,53 @@ function loanIndex_() {
     var p = loanPhone_(r[0]); if (p && r[2] && r[7] !== false) emails[borrowerKey_(p)] = String(r[2]).trim();
   });
   var today = ymd_(new Date());
-  var byJamfId = {};
-  read(LOAN_SHEETS.equipment).forEach(function (r) {
-    var m = /平板電腦#(\d+)-(\d+)/.exec(String(r[1] || ''));
-    if (!m) return;
-    var info = { equipId: String(r[0]).trim(), equipName: String(r[1]).trim(), status: String(r[7] || '').trim(), loanCart: Number(m[1]) };
+  var byJamfId = {}, byCart = {};
+  var loanOf = function (r) {
     var loan = loans[String(r[8] || '').trim()];
-    if (loan && ACTIVE_LOAN.indexOf(loan.status) >= 0) {
-      info.loan = { name: loan.name, unit: loan.unit, seat: loan.seat, out: loan.out, due: loan.due,
-        overdue: !!loan.due && loan.due < today, bk: borrowerKey_(loan.phone), hasEmail: !!emails[borrowerKey_(loan.phone)] };
+    if (!loan || ACTIVE_LOAN.indexOf(loan.status) < 0) return null;
+    return { name: loan.name, unit: loan.unit, seat: loan.seat, out: loan.out, due: loan.due,
+      overdue: !!loan.due && loan.due < today, bk: borrowerKey_(loan.phone), hasEmail: !!emails[borrowerKey_(loan.phone)] };
+  };
+  read(LOAN_SHEETS.equipment).forEach(function (r) {
+    var name = String(r[1] || '');
+    var c = /平板車#(\d+)/.exec(name);
+    if (c) {  // 整車借用：「105IT-平板車#8(含平板8-121~8-150…)」
+      byCart[String(Number(c[1]))] = { equipId: String(r[0]).trim(), equipName: name.trim(), status: String(r[7] || '').trim(), loan: loanOf(r) };
+      return;
     }
+    var m = /平板電腦#(\d+)-(\d+)/.exec(name);
+    if (!m) return;
+    var info = { equipId: String(r[0]).trim(), equipName: name.trim(), status: String(r[7] || '').trim(), loanCart: Number(m[1]) };
+    var loan = loanOf(r);
+    if (loan) info.loan = loan;
     byJamfId[String(Number(m[2]))] = info;
   });
-  return { byJamfId: byJamfId, emails: emails };
+  return { byJamfId: byJamfId, byCart: byCart, emails: emails };
+}
+
+/** Jamf 的實際車號：3-STU10 → 3；老師機 TEA03 → 3 */
+function jamfCart_(d) {
+  var m = /^(\d+)-/.exec(String(d.cart || ''));
+  if (m) return Number(m[1]);
+  if (d.kind === 'teacher' && d.slot != null) return Number(d.slot);
+  return null;
+}
+
+/** 把借用資訊套到每台平板：單台借用優先；整台車借出時，車上沒有單獨借用的平板也算借出 */
+function applyLoans_(devices, idx) {
+  (devices || []).forEach(function (d) {
+    var info = idx.byJamfId[String(Number(d.id))];
+    var e = info ? JSON.parse(JSON.stringify(info)) : null;
+    var n = jamfCart_(d);
+    var cart = n != null ? idx.byCart[String(n)] : null;
+    if (cart && cart.loan && !(e && e.loan)) {
+      e = e || { equipId: '', equipName: '', status: '', loanCart: n };
+      e.loan = JSON.parse(JSON.stringify(cart.loan));
+      e.loan.viaCart = n;
+      e.status = '借出中（整車）';
+    }
+    if (e) d.equip = e;
+  });
 }
 
 /** 把借用資訊併進電量資料（網頁顯示用；不含手機與 Email） */
@@ -234,7 +268,12 @@ function withLoans_(text) {
   var idx; try { idx = loanIndex_(); } catch (e) { console.log('讀借用系統失敗：' + e.message); return text; }
   if (!idx) return text;
   var data = JSON.parse(text || '{"devices":[]}');
-  (data.devices || []).forEach(function (d) { var info = idx.byJamfId[String(Number(d.id))]; if (info) d.equip = info; });
+  applyLoans_(data.devices, idx);
+  data.cartLoans = {};
+  Object.keys(idx.byCart).forEach(function (n) {
+    var c = idx.byCart[n];
+    data.cartLoans[n] = { status: c.status, loan: c.loan };
+  });
   data.loanLinked = true;
   return JSON.stringify(data);
 }
@@ -244,10 +283,11 @@ function notifyBorrowers_(deviceIds, adminEmail) {
   var idx = loanIndex_();
   if (!idx) throw new Error('尚未設定 LOAN_SHEET_ID');
   var data = JSON.parse(readData_() || '{"devices":[]}');
+  applyLoans_(data.devices, idx);
   var byId = {}; (data.devices || []).forEach(function (d) { byId[String(d.id)] = d; });
   var groups = {}, skipped = [];
   (deviceIds || []).forEach(function (id) {
-    var d = byId[String(id)], info = idx.byJamfId[String(Number(id))];
+    var d = byId[String(id)], info = d && d.equip;
     if (!d || !info || !info.loan) { skipped.push(String(id)); return; }
     var g = groups[info.loan.bk] || (groups[info.loan.bk] = { loan: info.loan, items: [] });
     g.items.push({ d: d, info: info });
@@ -259,7 +299,7 @@ function notifyBorrowers_(deviceIds, adminEmail) {
     if (!to) { skipped.push(g.loan.name + '（沒有 Email）'); return; }
     var rows = g.items.map(function (x) {
       var issues = (x.d.flags || []).map(function (f) { return label[f]; }).filter(Boolean).join('、') || '請確認電量';
-      return '・' + x.info.equipName + '：電量 ' + (x.d.battery == null ? '?' : x.d.battery) + '%（' + issues + '）';
+      return '・' + (x.info.equipName || (x.d.cartLabel + ' ' + (x.d.slot == null ? '' : x.d.slot + ' 號'))) + '：電量 ' + (x.d.battery == null ? '?' : x.d.battery) + '%（' + issues + '）';
     });
     var body = [g.loan.name + ' 您好：', '',
       '您借用的平板電腦，電量監控站發現下列狀況，請協助處理：', ''].concat(rows).concat(['',

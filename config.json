@@ -71,5 +71,10 @@
       "into": { "prefix": "{n}-STU", "slot": 30 }
     }
   ],
+  "_nameOverrides說明": "Jamf 名稱沒寫車號的平板，在這裡指定位置（裝置名稱: 車號-STU格號）。Jamf 名稱改好後就可以刪掉。",
+  "nameOverrides": {
+    "iPad 098": "7-STU08",
+    "iPad 168": "9-STU18"
+  },
   "otherLabel": "其他"
 }

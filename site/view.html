@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>平板車電量｜清華附小</title>
+<meta name="theme-color" content="#1f6f5c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=1.17.0">
+<style>
+  .vw-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; margin: 16px 0 12px; }
+  .vw-head h2 { font-size: var(--fs-lg); margin: 0; }
+  .vw-head select { font: inherit; font-size: var(--fs-md); padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+  .vw-status { color: var(--muted); font-size: var(--fs-sm); }
+  .vw-msg { padding: 28px; text-align: center; color: var(--muted); border: 2px dashed var(--line); border-radius: 12px; background: #fff; }
+  .vw-msg b { color: var(--crit); }
+  .vw-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); color: var(--muted); margin-bottom: 12px; }
+  .vw-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+  .vw-tip { font-size: var(--fs-sm); color: var(--muted); margin-top: 14px; line-height: 1.7; }
+  .carts.one { grid-template-columns: 1fr; }
+  .carts.one .slots { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="44" height="44">
+      <div>
+        <h1>平板車電量</h1>
+        <p>清華附小・老師查看用（限學校網路）</p>
+      </div>
+    </div>
+    <div class="status"><button class="btn-ghost" id="vwReload" type="button">↻ 重新整理</button></div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="vw-head">
+    <div>
+      <h2 id="vwTitle">🛒 平板車電量</h2>
+      <div class="vw-status" id="vwStatus">讀取中…</div>
+    </div>
+    <label>選擇平板車 <select id="vwCart"><option value="">全部平板車</option></select></label>
+  </div>
+  <div class="vw-legend">
+    <span><i style="background:var(--ok)"></i>50% 以上</span>
+    <span><i style="background:var(--low)"></i>20–49%</span>
+    <span><i style="background:var(--crit)"></i>低於 20%</span>
+    <span><i style="background:var(--stale)"></i>很久沒更新電量</span>
+    <span>粗框＝要檢查</span>
+  </div>
+  <div id="vwCarts" class="carts"><div class="vw-msg">讀取中…</div></div>
+  <p class="vw-tip">💡 低於 20% 或粗框的平板，請確認充電線有插好、螢幕有出現充電閃電符號。「很久沒更新電量」的平板請開機並連上學校 Wi-Fi，幾分鐘後就會更新。充電線壞了請告訴資訊組。<br>電量大約每 30 分鐘更新一次。</p>
+</main>
+<script src="view.js?v=1.17.0"></script>
+</body>
+</html>

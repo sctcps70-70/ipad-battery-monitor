@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.8.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.9.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -60,10 +60,13 @@
   // ── 借用系統（equipment-loan）資訊 ─────────────────────────
   const lentTo = (d) => (d.equip && d.equip.loan) || null;
   const who = (l) => `${l.name}${l.unit ? `（${l.unit}${l.seat ? ` ${l.seat} 號` : ''}）` : ''}`;
+  // 王小盛 → 王O盛（格子圖上用遮罩姓名）
+  const maskName = (n) => { const c = [...String(n || '')]; return c.length <= 1 ? c.join('') : c.length === 2 ? `${c[0]}O` : c[0] + 'O'.repeat(c.length - 2) + c[c.length - 1]; };
+  const cartLoanOf = (n) => (data.cartLoans && n != null && data.cartLoans[n] && data.cartLoans[n].loan) || null;
   function loanText(d) {
     if (!d.equip) return '';
     const l = lentTo(d);
-    if (l) return `借出中：${who(l)}${l.overdue ? '・已逾期' : ''}`;
+    if (l) return `${l.viaCart ? `整車借出（${l.viaCart} 號車）` : '借出中'}：${who(l)}${l.overdue ? '・已逾期' : ''}`;
     return `狀態：${d.equip.status || '—'}`;
   }
   const loanBadge = (d) => {
@@ -180,11 +183,14 @@
       const list = groups.get(k).sort((a, b) => (a.slot ?? 999) - (b.slot ?? 999) || a.name.localeCompare(b.name));
       const bad = list.filter((d) => !d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f))).length;
       const stale = list.filter((d) => d.flags.includes('stale')).length;
-      return `<div class="cart"><div class="cart-head"><h3>${esc(k)}</h3>
-        <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : '・正常'}${stale ? `・${stale} 台沒回報` : ''}</span></div>
-        <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''}"
+      const cl = list[0] && list[0].kind === 'student' ? cartLoanOf(cartNo(list[0])) : null;
+      const lentN = list.filter(lentTo).length;
+      return `<div class="cart${data.loanLinked ? ' linked' : ''}"><div class="cart-head"><h3>${esc(k)}</h3>
+        <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : '・正常'}${stale ? `・${stale} 台沒回報` : ''}${lentN && !cl ? `・借出 ${lentN} 台` : ''}</span></div>
+        ${cl ? `<div class="cart-loan${cl.overdue ? ' over' : ''}">🚚 整車借出：${esc(maskName(cl.name))}${cl.unit ? `（${esc(cl.unit)}）` : ''}・應還 ${esc(cl.due || '—')}${cl.overdue ? '・已逾期' : ''}</div>` : ''}
+        <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''} ${lentTo(d) ? 'lent' : ''} ${d.equip && !lentTo(d) && !['可借用'].includes(d.equip.status) ? 'off' : ''}"
           style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}：${d.battery ?? '?'}%（${ago(d.reportedAt)}回報）${d.equip ? `\n${esc(loanText(d))}` : ''}">
-          <span class="n">${slotNo(d)}</span><span class="v">${d.battery ?? '?'}</span>${lentTo(d) ? '<span class="lent-dot" aria-label="借出中">借</span>' : (d.equip && !['可借用', '借出中'].includes(d.equip.status) ? `<span class="lent-dot off">${esc(d.equip.status.slice(0, 2))}</span>` : '')}</button>`).join('')}</div></div>`;
+          <span class="n">${slotNo(d)}</span><span class="v">${d.battery ?? '?'}</span>${lentTo(d) ? `<span class="who">${esc(maskName(lentTo(d).name))}</span>` : (d.equip && !['可借用'].includes(d.equip.status) ? `<span class="who off">${esc(d.equip.status)}</span>` : (data.loanLinked ? '<span class="who free">可借</span>' : ''))}</button>`).join('')}</div></div>`;
     }).join('');
   }
 
@@ -351,7 +357,7 @@
     else if ((d.battery ?? 0) < th.low) cls = 'low';
     else cls = 'ok';
     if (isProblem(d)) cls += ' flag';
-    return `<div class="ps-slot ${cls}"><span class="n">${label ?? slotNo(d)}</span><span class="v">${d.battery ?? '?'}%</span><span class="m">${marks(d) || '&nbsp;'}</span>${isProblem(d) ? '<span class="box">□</span>' : ''}</div>`;
+    return `<div class="ps-slot ${cls}"><span class="n">${label ?? slotNo(d)}</span><span class="v">${d.battery ?? '?'}%</span><span class="m">${marks(d) || '&nbsp;'}</span>${lentTo(d) ? `<span class="w">${esc(maskName(lentTo(d).name))}</span>` : ''}${isProblem(d) ? '<span class="box">□</span>' : ''}</div>`;
   }
 
   // 一台車一張：上面是這台車要檢查的平板，下面是這台車的格子圖
@@ -371,7 +377,7 @@
     const count = todo.length + teacherTodo.length;
     const cells = list.map((d) => slotCell(d, th)).join('') + teachers.map((d) => slotCell(d, th, '老師')).join('');
     return `<section class="ps-page">
-      <header class="ps-head"><h1>🔌 ${esc(label)} 巡車單</h1>
+      <header class="ps-head"><h1>🔌 ${esc(label)} 巡車單${cartLoanOf(n) ? `<small>（整車借出：${esc(who(cartLoanOf(n)))}・應還 ${esc(cartLoanOf(n).due || '—')}）</small>` : ''}</h1>
         <p>${esc(school)}・資料時間 ${when(data.generatedAt)}・列印時間 ${now}・共 ${list.length + teachers.length} 台・要檢查 ${count} 台${stale ? `・沒回報 ${stale} 台` : ''}</p></header>
       ${legend}
       <h2>一、要檢查的平板（${count} 台）</h2>

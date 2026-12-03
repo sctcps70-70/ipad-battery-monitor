@@ -8,32 +8,25 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["site/**", "scripts/**", "config.json", ".github/workflows/monitor.yml"]
+    paths: ["scripts/**", "config.json", ".github/workflows/monitor.yml"]
 
+# 清華附小版：電量資料不再發布成公開網頁，改送到 Apps Script（只有管理者登入看得到）
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: monitor
   cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GAS_URL: ${{ secrets.GAS_URL }}
+      GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-
-      # 自動算出「你的帳號.github.io/你的專案名稱/」，別校複製後不用改
-      - name: 算出監控站網址
-        run: |
-          owner="${GITHUB_REPOSITORY_OWNER,,}"
-          echo "SITE_URL=https://${owner}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@v5
         with:
@@ -41,7 +34,13 @@ jobs:
 
       - name: 取回上一次的資料（用來累積電量紀錄）
         run: |
-          curl -fsSL --max-time 30 "${SITE_URL}data.json?t=$(date +%s)" -o prev.json || echo '{}' > prev.json
+          python - <<'EOF'
+          import json, os
+          json.dump({"action": "get", "token": os.environ["GAS_TOKEN"]}, open("req.json", "w"))
+          EOF
+          curl -fsSL --max-time 60 -H "Content-Type: application/json" --data @req.json "$GAS_URL" -o prev.json || echo '{}' > prev.json
+          rm -f req.json
+          python -c "import json;d=json.load(open('prev.json'));print('上一次資料：', len(d.get('devices', [])), '台')" || echo '{}' > prev.json
 
       - name: 從 Jamf 抓最新電量
         env:
@@ -53,7 +52,24 @@ jobs:
           GCHAT_WEBHOOK: ${{ secrets.GCHAT_WEBHOOK }}
           JAMF_SEND_UPDATE_INVENTORY: ${{ vars.JAMF_SEND_UPDATE_INVENTORY }}
           JAMF_UPDATE_INTERVAL_MIN: ${{ vars.JAMF_UPDATE_INTERVAL_MIN }}
-        run: python scripts/fetch_jamf.py --prev prev.json --out site/data.json
+        run: python scripts/fetch_jamf.py --prev prev.json --out out/data.json
+
+      - name: 把資料送到 Apps Script
+        run: |
+          python - <<'EOF'
+          import json, os
+          data = json.load(open("out/data.json", encoding="utf-8"))
+          json.dump({"action": "put", "token": os.environ["GAS_TOKEN"], "data": data},
+                    open("put.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+          EOF
+          for i in 1 2 3; do
+            if curl -fsSL --max-time 120 -H "Content-Type: application/json; charset=utf-8" --data-binary @put.json "$GAS_URL" -o res.json \
+               && python -c "import json,sys;r=json.load(open('res.json'));print('Apps Script 回覆：', r);sys.exit(0 if r.get('ok') else 1)"; then
+              rm -f put.json; exit 0
+            fi
+            echo "送出失敗，30 秒後再試（第 $i 次）"; sleep 30
+          done
+          rm -f put.json; exit 1
 
       - name: 保持排程不被停用（超過 30 天沒更新就提交一次）
         run: |
@@ -66,23 +82,3 @@ jobs:
             git commit -m "chore: 保持排程啟用"
             git push
           fi
-
-      - name: 分享卡片網址換成這個專案的網址（別校套用時 LINE、Facebook 預覽圖才抓得到）
-        run: sed -i "s#https://cagoooo.github.io/ipad-battery-monitor/#${SITE_URL}#g" site/index.html
-
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      # GitHub 偶爾剛收下網頁包裹、自己卻還查不到（Found 0 artifact），先等一下再發布，失敗就再試一次
-      - name: 等 GitHub 登記好網頁包裹
-        run: sleep 8
-      - id: deploy
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-      - name: 發布失敗時等 30 秒再試
-        if: steps.deploy.outcome == 'failure'
-        run: sleep 30
-      - id: deploy_retry
-        if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v4

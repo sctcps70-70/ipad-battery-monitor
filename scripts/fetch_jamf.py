@@ -140,6 +140,10 @@ def classify(username: str, name: str):
         if re.search(rf"(^|[-_]){prefix}[-_]", key) or key.startswith(prefix + "-"):
             m = re.search(r"-(\d+)\s*$", key)
             return prefix, label, kind, (int(m.group(1)) if m else None)
+        # 代號後面直接接座號，例如「iPad 037_5-STU06」（prefix 5-STU）、「iPad 269_TEA03」（prefix TEA）
+        m = re.search(rf"(^|[-_\s]){re.escape(prefix)}(\d+)\s*$", key)
+        if m:
+            return prefix, label, kind, int(m.group(2))
     return "OTHER", OTHER, "other", None
 
 

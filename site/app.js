@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.10.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.11.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -60,6 +60,8 @@
   // ── 借用系統（equipment-loan）資訊 ─────────────────────────
   const lentTo = (d) => (d.equip && d.equip.loan) || null;
   const who = (l) => `${l.name}${l.unit ? `（${l.unit}${l.seat ? ` ${l.seat} 號` : ''}）` : ''}`;
+  const eid = (d) => (d.equip && d.equip.equipId) || '';
+  const needsCare = (d) => isProblem(d) || d.flags.includes('stale');
   // 王小盛 → 王O盛（格子圖上用遮罩姓名）
   const maskName = (n) => { const c = [...String(n || '')]; return c.length <= 1 ? c.join('') : c.length === 2 ? `${c[0]}O` : c[0] + 'O'.repeat(c.length - 2) + c[c.length - 1]; };
   const cartLoanOf = (n) => (data.cartLoans && n != null && data.cartLoans[n] && data.cartLoans[n].loan) || null;
@@ -164,7 +166,7 @@
         ${batt(d, todoColor(d))}
         <button class="open" data-id="${d.id}" type="button">
           <div class="where">${esc(where(d))}</div>
-          <div class="meta">${esc(d.name)}・${ago(d.reportedAt)}回報${d.trend != null && d.trend !== 0 ? `・比上次${d.trend > 0 ? '多' : '少'} ${Math.abs(d.trend)}%` : ''}</div>
+          <div class="meta">${eid(d) ? `<b>${esc(eid(d))}</b>・` : ''}${esc(d.name)}・${ago(d.reportedAt)}更新電量${d.trend != null && d.trend !== 0 ? `・比上次${d.trend > 0 ? '多' : '少'} ${Math.abs(d.trend)}%` : ''}</div>
           <div class="tags">${tags(d)}${loanBadge(d)}</div>
         </button>
         <label class="done-box"><input type="checkbox" data-done="${d.id}" ${isDone(d) ? 'checked' : ''}>已檢查</label>
@@ -189,7 +191,7 @@
         <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : '・正常'}${stale ? `・${stale} 台沒更新電量` : ''}${lentN && !cl ? `・借出 ${lentN} 台` : ''}</span></div>
         ${cl ? `<div class="cart-loan${cl.overdue ? ' over' : ''}">🚚 整車借出：${esc(maskName(cl.name))}${cl.unit ? `（${esc(cl.unit)}）` : ''}・應還 ${esc(cl.due || '—')}${cl.overdue ? '・已逾期' : ''}</div>` : ''}
         <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''} ${lentTo(d) ? 'lent' : ''} ${d.equip && !lentTo(d) && !['可借用'].includes(d.equip.status) ? 'off' : ''}"
-          style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}：${d.battery ?? '?'}%（${ago(d.reportedAt)}回報）${d.equip ? `\n${esc(loanText(d))}` : ''}">
+          style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}${eid(d) ? `（${esc(eid(d))}）` : ''}：${d.battery ?? '?'}%（${ago(d.reportedAt)}更新電量）${d.equip ? `\n${esc(loanText(d))}` : ''}">
           <span class="n">${slotNo(d)}</span><span class="v">${d.battery ?? '?'}</span>${lentTo(d) ? `<span class="who">${esc(maskName(lentTo(d).name))}</span>` : (d.equip && !['可借用'].includes(d.equip.status) ? `<span class="who off">${esc(d.equip.status)}</span>` : (data.loanLinked ? '<span class="who free">可借</span>' : ''))}</button>`).join('')}</div></div>`;
     }).join('');
   }
@@ -201,7 +203,7 @@
     $('#staleList').innerHTML = cartGroups().map(([label, list]) => {
       const st = list.filter((d) => d.flags.includes('stale'));
       if (!st.length) return '';
-      const items = st.map((d) => `<button class="stale-item" data-id="${d.id}" type="button" title="${esc(d.name)}">${d.kind === 'other' ? esc(d.name) : `${slotNo(d)} 號`}<small>${d.battery ?? '?'}%・${ago(d.reportedAt)}</small>${d.equip ? `<small class="st">${esc(loanText(d))}</small>` : ''}</button>`).join('');
+      const items = st.map((d) => `<button class="stale-item" data-id="${d.id}" type="button" title="${esc(d.name)}">${d.kind === 'other' ? esc(d.name) : `${slotNo(d)} 號`}<small>${d.battery ?? '?'}%・${ago(d.reportedAt)}</small>${eid(d) ? `<small class="st">${esc(eid(d))}</small>` : ''}${d.equip ? `<small class="st">${esc(loanText(d))}</small>` : ''}</button>`).join('');
       return `<div class="cart stale-cart"><div class="cart-head"><h3>${esc(label)}</h3>
         <span class="sum">${st.length} 台沒更新電量・共 ${list.length} 台</span></div>
         <div class="stale-items">${items}</div>${staleFixHtml('stale-fix')}</div>`;
@@ -245,7 +247,8 @@
         <dt>目前電量</dt><dd>${batt(d)}</dd>
         <dt>裝置名稱</dt><dd>${esc(d.name)}</dd>
         <dt>Jamf 使用者</dt><dd>${esc(d.user || '—')}</dd>
-        ${d.equip ? `<dt>借用系統狀態</dt><dd>${esc(d.equip.status || '—')}（${esc(d.equip.equipName)}）${d.kind === 'student' && cartNo(d) != null && d.equip.loanCart !== cartNo(d) ? `<br><b style="color:var(--low)">⚠️ 借用系統登記在 ${d.equip.loanCart} 號車，Jamf 是 ${cartNo(d)} 號車，請確認哪邊要更新</b>` : ''}</dd>` : ''}
+        ${eid(d) ? `<dt>設備編號</dt><dd><b>${esc(eid(d))}</b>（${esc(d.equip.equipName)}）</dd>` : ''}
+        ${d.equip ? `<dt>借用系統狀態</dt><dd>${esc(d.equip.status || '—')}${d.kind === 'student' && cartNo(d) != null && d.equip.loanCart !== cartNo(d) ? `<br><b style="color:var(--low)">⚠️ 借用系統登記在 ${d.equip.loanCart} 號車，Jamf 是 ${cartNo(d)} 號車，請確認哪邊要更新</b>` : ''}</dd>` : ''}
         ${lentTo(d) ? `<dt>借用人</dt><dd>${esc(who(lentTo(d)))}・應還 ${esc(lentTo(d).due || '—')}${lentTo(d).overdue ? '・<b style="color:var(--crit)">已逾期</b>' : ''}</dd>` : ''}
         <dt>機型</dt><dd>${esc(d.model)}</dd>
         <dt>電量回報時間</dt><dd>${when(d.reportedAt)}（${ago(d.reportedAt)}）</dd>
@@ -253,7 +256,7 @@
       </dl>
       <div class="advice">💡 ${advice(d)}</div>
       ${d.flags.includes('stale') ? staleFixHtml('stale-fix') : ''}
-      ${lentTo(d) ? `<p><button class="btn" type="button" data-notify="${d.id}">📧 通知借用人 ${esc(lentTo(d).name)}</button></p>` : ''}
+      ${lentTo(d) ? notifyButtons(d) : ''}
       ${chart(d.history)}`;
     $('#detail').showModal();
   }
@@ -292,29 +295,65 @@
   });
   $('#detail').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
+  // ── 通知借用人：先看信件內容（可以改），確認後才寄 ───────────────
+  const careOf = (bk) => data.devices.filter((x) => lentTo(x) && lentTo(x).bk === bk && needsCare(x));
+  function notifyButtons(d) {
+    const l = lentTo(d), all = careOf(l.bk);
+    return `<p class="notify-btns">
+      <button class="btn-ghost" type="button" data-notify="${d.id}">📧 只通知這台</button>
+      ${all.length > 1 || (all.length === 1 && all[0].id !== d.id) ? `<button class="btn" type="button" data-notify-bk="${esc(l.bk)}">📧 通知 ${esc(l.name)} 所有要處理的平板（${all.length} 台）</button>` : ''}</p>`;
+  }
+  let drafts = [];
   async function notifyBorrowers(devices) {
     const lent = devices.filter(lentTo);
-    if (!window.__notify) { toast('這個版本不支援通知'); return; }
+    if (!window.__notifyPreview) { toast('這個版本不支援通知'); return; }
     if (!lent.length) { toast('這些平板都沒有借出，不用通知'); return; }
-    const people = new Map();
-    lent.forEach((d) => { const l = lentTo(d); people.set(l.bk, (people.get(l.bk) || []).concat(d)); });
-    const names = [...people.values()].map((ds) => `${who(lentTo(ds[0]))}：${ds.length} 台`).join('\n');
-    if (!confirm(`要寄 Email 給 ${people.size} 位借用人嗎？\n\n${names}`)) return;
-    toast('寄送中…');
+    toast('準備信件內容…');
+    let r;
+    try { r = await window.__notifyPreview(lent.map((d) => d.id)); } catch (e) { toast('讀取失敗，請稍後再試'); return; }
+    if (r.error) { toast(`讀取失敗：${r.error}`); return; }
+    drafts = r.drafts || [];
+    if ($('#detail').open) $('#detail').close();
+    $('#notifyBody').innerHTML = `
+      <h3>📧 通知借用人（${drafts.length} 位）</h3>
+      <p class="hint">寄出前可以修改每封信的主旨和內容；取消勾選的人不會寄。收件人是借用系統裡登記的 Email。</p>
+      ${drafts.map((g, i) => `<fieldset class="nd">
+        <label class="nd-h"><input type="checkbox" data-nd="${i}" ${g.hasEmail ? 'checked' : 'disabled'}>
+          <b>${esc(g.name)}</b>${g.unit ? `（${esc(g.unit)}${g.seat ? ` ${esc(g.seat)} 號` : ''}）` : ''}・${g.count} 台
+          ${(g.equipIds || []).filter(Boolean).length ? `<small>${(g.equipIds || []).filter(Boolean).map(esc).join('、')}</small>` : ''}
+          ${g.hasEmail ? '' : '<span class="nd-warn">借用系統沒有這個人的 Email，無法寄送</span>'}</label>
+        <label class="nd-l">主旨<input class="nd-s" data-ns="${i}" value="${esc(g.subject)}"></label>
+        <label class="nd-l">內容<textarea class="nd-b" data-nb="${i}" rows="${Math.min(22, g.body.split('\n').length + 1)}">${esc(g.body)}</textarea></label>
+      </fieldset>`).join('')}
+      <div class="nd-actions"><button class="btn-ghost" type="button" id="ndCancel">取消</button><button class="btn" type="button" id="ndSend">📧 寄出</button></div>`;
+    $('#notifyDlg').showModal();
+  }
+  async function sendDrafts() {
+    const pick = drafts.map((g, i) => ({ g, i })).filter(({ i }) => { const c = document.querySelector(`[data-nd="${i}"]`); return c && c.checked; })
+      .map(({ g, i }) => ({ bk: g.bk, deviceIds: g.deviceIds, subject: document.querySelector(`[data-ns="${i}"]`).value, body: document.querySelector(`[data-nb="${i}"]`).value }));
+    if (!pick.length) { toast('沒有勾選要寄給誰'); return; }
+    $('#ndSend').disabled = true; toast('寄送中…');
     try {
-      const r = await window.__notify(lent.map((d) => d.id));
+      const r = await window.__notify(pick);
       if (r.error) { toast(`通知失敗：${r.error}`); return; }
       const ok = (r.sent || []).map((x) => x.name).join('、');
       toast(`已通知 ${(r.sent || []).length} 位${ok ? `：${ok}` : ''}${r.skipped && r.skipped.length ? `；略過 ${r.skipped.length} 筆` : ''}`);
-    } catch (e) { toast('通知失敗，請稍後再試'); }
+      $('#notifyDlg').close();
+    } catch (e) { toast('通知失敗，請稍後再試'); } finally { $('#ndSend').disabled = false; }
   }
+  $('#notifyDlg').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget || e.target.id === 'ndCancel') e.currentTarget.close();
+    if (e.target.id === 'ndSend') sendDrafts();
+  });
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-notify]');
+    const b = e.target.closest('[data-notify],[data-notify-bk]');
     if (!b) return;
     e.stopPropagation();
+    if (b.dataset.notifyBk) { notifyBorrowers(careOf(b.dataset.notifyBk)); return; }
     const d = data.devices.find((x) => x.id === b.dataset.notify);
     if (d) notifyBorrowers([d]);
   }, true);
+  $('#notifyAll') && $('#notifyAll').addEventListener('click', () => notifyBorrowers(data.devices.filter((d) => lentTo(d) && needsCare(d))));
   $('#notifyTodo') && $('#notifyTodo').addEventListener('click', () => notifyBorrowers(todoItems().filter((d) => !isDone(d))));
   $('#notifyStale') && $('#notifyStale').addEventListener('click', () => notifyBorrowers(data.devices.filter((d) => d.flags.includes('stale'))));
   $('#showTeacher').checked = pref.showTeacher;
@@ -373,7 +412,7 @@
       <td class="ps-where"><b>${where}</b></td>
       ${numCell(d)}
       <td>${d.flags.filter((f) => FLAG[f] && f !== 'stale').map((f) => FLAG[f].t).join('、')}</td>
-      <td class="ps-small">${esc(d.name)}<br>${when(d.reportedAt)} 更新電量${d.equip ? `<br>${esc(loanText(d))}` : ''}</td>
+      <td class="ps-small">${eid(d) ? `<b>${esc(eid(d))}</b>・` : ''}${esc(d.name)}<br>${when(d.reportedAt)} 更新電量${d.equip ? `<br>${esc(loanText(d))}` : ''}</td>
       <td class="ps-checks">□ 換線後會充　□ 換一格會充<br>□ 平板充電孔　□ 其他：＿＿＿＿</td></tr>`;
     const rows = todo.map((d) => [d, `${slotNo(d)} 號`]).concat(teacherTodo.map((d) => [d, '老師機']))
       .sort((a, b) => bySeverity(a[0], b[0])).map(([d, w]) => row(d, w)).join('');
@@ -385,7 +424,7 @@
       ${legend}
       <h2>一、要檢查的平板（${count} 台）</h2>
       ${count ? `<table class="ps-table"><thead><tr><th>號碼</th><th>電量</th><th>問題</th><th>裝置名稱／電量更新時間</th><th>現場檢查結果</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ps-empty">這台車目前沒有需要檢查的平板 🎉</p>'}
-      ${stale ? `<p class="ps-note">另有 ${stale} 台 ${staleDays()} 天以上沒更新電量：${list.filter((d) => d.flags.includes('stale')).map((d) => `${slotNo(d)} 號${lentTo(d) ? `（借給 ${esc(who(lentTo(d)))}）` : ''}`).join('、')}。格子圖中以「久」與虛線框標示。</p>${staleFixHtml('ps-fix')}` : ''}
+      ${stale ? `<p class="ps-note">另有 ${stale} 台 ${staleDays()} 天以上沒更新電量：${list.filter((d) => d.flags.includes('stale')).map((d) => `${slotNo(d)} 號${eid(d) ? ` ${esc(eid(d))}` : ''}${lentTo(d) ? `（借給 ${esc(who(lentTo(d)))}）` : ''}`).join('、')}。格子圖中以「久」與虛線框標示。</p>${staleFixHtml('ps-fix')}` : ''}
       <h2>二、格子圖（號碼＝平板編號）</h2>
       <section class="ps-cart"><div class="ps-grid">${cells}</div></section>
       <p class="ps-foot">印出後電量仍會變動，以現場平板右上角的電量為準；修好的平板當晚充飽後，網頁上的標記會自動消失。</p>
@@ -420,7 +459,7 @@
     const sorted = list.slice().sort((a, b) => bySeverity(a, b) || cartIndex(a.cartLabel) - cartIndex(b.cartLabel) || (a.slot ?? 999) - (b.slot ?? 999));
     const bad = sorted.filter((d) => isProblem(d) || d.flags.includes('stale'));
     const rows = sorted.map((d) => `<tr>
-      <td class="ps-where">${esc(d.equip.equipName.replace(/\(.*\)$/, ''))}<b>${esc(d.cartLabel)} ${slotNo(d)} 號</b></td>
+      <td class="ps-where"><b class="ps-eid">${esc(eid(d) || '（無設備編號）')}</b>${esc(d.equip.equipName ? d.equip.equipName.replace(/\(.*\)$/, '') : '')}<b>${esc(d.cartLabel)} ${slotNo(d)} 號</b></td>
       ${numCell(d)}
       <td>${d.flags.filter((f) => FLAG[f]).map((f) => FLAG[f].t).join('、') || '正常'}</td>
       <td class="ps-small">${when(d.reportedAt)} 更新電量<br>${esc(d.equip.status)}</td>

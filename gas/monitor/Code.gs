@@ -70,9 +70,15 @@ function verify_(idToken) {
 function doPost(e) {
   var body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad json' }); }
-  if (body.action === 'view' || body.action === 'notify' || body.action === 'notifyPreview') {
+  if (body.action === 'view' || body.action === 'notify' || body.action === 'notifyPreview' || body.action === 'setPositions' || body.action === 'saveCarts') {
     var email;
     try { email = verify_(body.idToken); } catch (err) { return json_({ ok: false, error: err.message }); }
+    if (body.action === 'setPositions') {
+      try { return json_(setPositions_(body.moves, email)); } catch (err) { return json_({ ok: true, error: err.message }); }
+    }
+    if (body.action === 'saveCarts') {
+      try { return json_(saveCarts_(body.carts, email)); } catch (err) { return json_({ ok: true, error: err.message }); }
+    }
     if (body.action === 'notifyPreview') {
       try { return json_(notifyPreview_(body.deviceIds)); } catch (err) { return json_({ ok: true, error: err.message, drafts: [], skipped: [] }); }
     }
@@ -191,6 +197,9 @@ function checkData() {
 // （不是 Jamf 行動裝置 ID）。對到後一律用借用系統的「設備編號」（PC000258）當唯一識別。
 // 指令碼屬性 LOAN_SHEET_ID：equipment-loan 的試算表 ID（只讀，不會改借用資料）
 var LOAN_SHEETS = { equipment: '設備清冊', loans: '借用紀錄', users: '使用者' };
+var POS_SHEETS = { carts: '平板車', log: '位置異動紀錄' };
+var CART_HEADERS = ['車號', '平板車名稱', '格數', '備註', '更新時間'];
+var POS_LOG_HEADERS = ['時間', '管理者', '設備編號', '硬體序號', '原車號', '原車內編號', '新車號', '新車內編號'];
 var SERIAL_COL = 14;  // 設備清冊第 14 欄「硬體序號」（接在「車內編號」後面）
 var ACTIVE_LOAN = ['借出中', '逾期'];
 
@@ -236,14 +245,32 @@ function loanIndex_() {
     var m = /平板電腦#(\d+)-(\d+)/.exec(name);
     if (!m) return;
     var info = { equipId: String(r[0]).trim(), equipName: name.trim(), status: String(r[7] || '').trim(), loanCart: Number(m[1]),
-      serial: String(r[SERIAL_COL - 1] || '').trim().toUpperCase(), row: i + 2 };
+      serial: String(r[SERIAL_COL - 1] || '').trim().toUpperCase(), row: i + 2,
+      posCart: posNum_(r[11]), posSlot: posNum_(r[12]) };
     var loan = loanOf(r);
     if (loan) info.loan = loan;
     var k = String(Number(m[2]));
     (byNo[k] || (byNo[k] = [])).push(info);
     if (info.serial) bySerial[info.serial] = info;
   });
-  return { byNo: byNo, byCart: byCart, bySerial: bySerial, emails: emails };
+  var carts = {};
+  read(POS_SHEETS.carts).forEach(function (r) {
+    var n = posNum_(r[0]);
+    if (n) carts[n] = { no: n, name: String(r[1] || '').trim(), slots: posNum_(r[2]) || 30, note: String(r[3] || '').trim() };
+  });
+  return { byNo: byNo, byCart: byCart, bySerial: bySerial, carts: carts, emails: emails };
+}
+
+/** 車號、車內編號、格數：只收正整數（「1」「01」「1 號車」都算 1），其他當空白 */
+function posNum_(v) {
+  var m = /^\s*0*(\d+)/.exec(String(v == null ? '' : v));
+  var n = m ? Number(m[1]) : 0;
+  return n > 0 ? n : null;
+}
+
+function cartLabel_(n, idx) {
+  var c = idx && idx.carts && idx.carts[n];
+  return c && c.name ? c.name : n + ' 號車';
 }
 
 /** Jamf 裝置名稱裡的流水號：「iPad 124_8-STU04」→ 124 */
@@ -278,6 +305,12 @@ function applyLoans_(devices, idx) {
   (devices || []).forEach(function (d) {
     var info = findEquip_(d, idx);
     var e = info ? JSON.parse(JSON.stringify(info)) : null;
+    if (e) { delete e.row; }
+    // 位置以借用系統的「車號／車內編號」為準（有填才用；沒填照 Jamf 名稱）
+    if (e && e.posCart && e.posSlot) {
+      d.jamfCart = d.cart; d.jamfSlot = d.slot;
+      d.cart = e.posCart + '-STU'; d.slot = e.posSlot; d.kind = 'student'; d.posFrom = 'loan';
+    }
     var n = jamfCart_(d);
     var cart = n != null ? idx.byCart[String(n)] : null;
     if (cart && cart.loan && !(e && e.loan)) {
@@ -296,6 +329,20 @@ function withLoans_(text) {
   if (!idx) return text;
   var data = JSON.parse(text || '{"devices":[]}');
   applyLoans_(data.devices, idx);
+  // 平板車名稱：「1-STU」的車顯示成「平板車」工作表裡的名稱（沒設定就是「1 號車」）
+  var nos = {};
+  (data.devices || []).forEach(function (d) {
+    var m = /^(\d+)-STU$/.exec(String(d.cart || ''));
+    if (m) { d.cartLabel = cartLabel_(Number(m[1]), idx); nos[Number(m[1])] = true; }
+  });
+  data.carts = (data.carts || []).map(function (l) { var m = /^(\d+) 號車$/.exec(l); return m ? cartLabel_(Number(m[1]), idx) : l; });
+  Object.keys(idx.carts).forEach(function (n) { nos[n] = true; });
+  data.cartDefs = Object.keys(nos).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
+    var c = idx.carts[n] || {};
+    var label = cartLabel_(n, idx);
+    if (data.carts.indexOf(label) < 0) data.carts.push(label);
+    return { no: n, name: c.name || '', label: label, slots: c.slots || 30, note: c.note || '' };
+  });
   data.cartLoans = {};
   Object.keys(idx.byCart).forEach(function (n) {
     var c = idx.byCart[n];
@@ -422,4 +469,81 @@ function fillSerials() {
   console.log('寫入序號 ' + written + ' 筆，原本就正確 ' + same + ' 筆，Jamf 沒有序號 ' + noSerial + ' 台');
   if (conflict.length) console.log('需要確認：\n' + conflict.join('\n'));
   if (miss.length) console.log('借用系統找不到：' + miss.join('、'));
+}
+
+// ── 位置管理：在監控站設定平板放在哪台車、哪一格，回寫借用系統 ──────────
+function ensurePosSheet_(ss, name, headers) {
+  var sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, headers.length).setValues([headers]); sh.setFrozenRows(1); }
+  return sh;
+}
+
+/** moves: [{ serial, cart, slot }]（cart、slot 空白＝移出車子）。用「硬體序號」找設備清冊那一列，只改更新時間、車號、車內編號 */
+function setPositions_(moves, adminEmail) {
+  moves = moves || [];
+  if (!moves.length) return { ok: true, changed: 0 };
+  if (moves.length > 600) throw new Error('一次最多 600 筆');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.openById(prop_('LOAN_SHEET_ID'));
+    var sh = ss.getSheetByName(LOAN_SHEETS.equipment);
+    var last = sh.getLastRow();
+    if (last < 2) throw new Error('設備清冊沒有資料');
+    var rows = sh.getRange(2, 1, last - 1, Math.max(SERIAL_COL, sh.getLastColumn())).getValues();
+    var bySerial = {}, pos = {};
+    rows.forEach(function (r, i) {
+      var sn = String(r[SERIAL_COL - 1] || '').trim().toUpperCase();
+      if (!sn) return;
+      if (bySerial[sn] != null) throw new Error('設備清冊裡硬體序號 ' + sn + ' 重複（' + rows[bySerial[sn]][0] + '、' + r[0] + '），請先修正');
+      bySerial[sn] = i;
+      pos[sn] = { cart: posNum_(r[11]), slot: posNum_(r[12]) };
+    });
+    var plan = moves.map(function (m) {
+      var sn = String(m.serial || '').trim().toUpperCase();
+      if (bySerial[sn] == null) throw new Error('借用系統找不到硬體序號 ' + sn);
+      var cart = posNum_(m.cart), slot = posNum_(m.slot);
+      if (!!cart !== !!slot) throw new Error('硬體序號 ' + sn + '：車號和車內編號要一起填');
+      return { sn: sn, i: bySerial[sn], cart: cart, slot: slot };
+    });
+    plan.forEach(function (p) { pos[p.sn] = { cart: p.cart, slot: p.slot }; });
+    var used = {};
+    Object.keys(pos).forEach(function (sn) {
+      var p = pos[sn]; if (!p.cart || !p.slot) return;
+      var k = p.cart + '-' + p.slot;
+      if (used[k]) throw new Error(p.cart + ' 號車 ' + p.slot + ' 號同時有兩台（' + rows[bySerial[used[k]]][0] + '、' + rows[bySerial[sn]][0] + '）');
+      used[k] = sn;
+    });
+    var now = new Date(), log = [];
+    plan.forEach(function (p) {
+      var r = rows[p.i];
+      sh.getRange(p.i + 2, 11, 1, 3).setValues([[now, p.cart || '', p.slot || '']]);
+      log.push([now, adminEmail, r[0], p.sn, r[11], r[12], p.cart || '', p.slot || '']);
+    });
+    var lg = ensurePosSheet_(ss, POS_SHEETS.log, POS_LOG_HEADERS);
+    if (log.length) lg.getRange(lg.getLastRow() + 1, 1, log.length, POS_LOG_HEADERS.length).setValues(log);
+    console.log('位置異動：' + adminEmail + ' 改了 ' + plan.length + ' 台');
+    return { ok: true, changed: plan.length };
+  } finally { lock.releaseLock(); }
+}
+
+/** carts: [{ no, name, slots, note }]：寫進「平板車」工作表（依車號新增或更新） */
+function saveCarts_(carts, adminEmail) {
+  carts = carts || [];
+  var ss = SpreadsheetApp.openById(prop_('LOAN_SHEET_ID'));
+  var sh = ensurePosSheet_(ss, POS_SHEETS.carts, CART_HEADERS);
+  var last = sh.getLastRow();
+  var rows = last >= 2 ? sh.getRange(2, 1, last - 1, CART_HEADERS.length).getValues() : [];
+  var at = {}; rows.forEach(function (r, i) { var n = posNum_(r[0]); if (n) at[n] = i; });
+  var now = new Date(), seen = {};
+  carts.forEach(function (c) {
+    var n = posNum_(c.no);
+    if (!n) throw new Error('車號要是正整數');
+    if (seen[n]) throw new Error(n + ' 號車重複'); seen[n] = true;
+    var row = [n, String(c.name || '').trim().slice(0, 40), Math.min(60, posNum_(c.slots) || 30), String(c.note || '').trim().slice(0, 100), now];
+    if (at[n] != null) sh.getRange(at[n] + 2, 1, 1, row.length).setValues([row]);
+    else sh.appendRow(row);
+  });
+  console.log('平板車設定：' + adminEmail + ' 更新 ' + carts.length + ' 台');
+  return { ok: true, saved: carts.length };
 }

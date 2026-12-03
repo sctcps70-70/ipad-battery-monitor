@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.15.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.16.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -142,6 +142,16 @@
     $('#statusText').textContent = `資料更新於 ${when(data.generatedAt)}（${ago(data.generatedAt)}）${data.inventoryCommandAt ? `・${ago(data.inventoryCommandAt)}已請平板回報` : ''}${age >= STALE_DATA_MIN ? '・自動更新可能延遲' : ''}`;
   }
 
+  // 上方數字卡片的篩選：null＝全部要檢查的；critical＝低於 20%；night＝半夜沒充飽；low50＝全校低於 50%
+  let todoFilter = null;
+  const FILTER_LABEL = { critical: () => `學生機低於 ${data.thresholds.critical}%`, night: () => '半夜沒充飽', low50: () => `全校低於 ${data.thresholds.low}%` };
+  function shownTodo() {
+    if (todoFilter === 'low50') return data.devices.filter((d) => d.battery != null && d.battery < data.thresholds.low && !d.flags.includes('stale')).sort((a, b) => (isDone(a) - isDone(b)) || (a.battery - b.battery));
+    const items = todoItems();
+    if (todoFilter === 'critical') return items.filter((d) => d.flags.includes('critical'));
+    if (todoFilter === 'night') return items.filter((d) => d.flags.includes('night'));
+    return items;
+  }
   function todoItems() {
     return data.devices
       .filter((d) => d.kind === 'student' || d.kind === 'teacher')  // 老師機（各車 30 號）一律列入
@@ -153,14 +163,15 @@
     const s = data.summary, th = data.thresholds;
     const lowAll = data.devices.filter((d) => d.battery != null && d.battery < data.thresholds.low && !d.flags.includes('stale')).length;
     const tiles = [
-      { n: s.needCheck, l: '學生機要檢查', sub: '充電車上電量有狀況', c: 'var(--brand)', go: '#todo' },
-      { n: data.devices.filter((d) => d.kind === 'student' && d.flags.includes('critical') && !d.flags.includes('stale')).length, l: `學生機低於 ${th.critical}%`, sub: '最優先處理', c: 'var(--crit)', go: '#todo' },
-      { n: data.devices.filter((d) => d.flags.includes('night')).length, l: '半夜沒充飽', sub: `${nightRange()} 回報不到 ${th.nightFull}%`, c: 'var(--night)', go: '#todo' },
-      { n: lowAll, l: `全校低於 ${th.low}%`, sub: `含老師機・共 ${s.total} 台`, c: 'var(--low)', go: '#carts' },
+      { n: s.needCheck, l: '學生機要檢查', sub: '充電車上電量有狀況', c: 'var(--brand)', go: '#todo', f: '' },
+      { n: data.devices.filter((d) => d.kind === 'student' && d.flags.includes('critical') && !d.flags.includes('stale')).length, l: `學生機低於 ${th.critical}%`, sub: '最優先處理', c: 'var(--crit)', go: '#todo', f: 'critical' },
+      { n: data.devices.filter((d) => d.flags.includes('night')).length, l: '半夜沒充飽', sub: `${nightRange()} 回報不到 ${th.nightFull}%`, c: 'var(--night)', go: '#todo', f: 'night' },
+      { n: lowAll, l: `全校低於 ${th.low}%`, sub: `含老師機・共 ${s.total} 台`, c: 'var(--low)', go: '#todo', f: 'low50' },
       { n: s.stale, l: `${staleDays()} 天以上沒更新電量`, sub: '電量資料已過期', c: 'var(--stale)', go: '#staleList' },
     ];
-    $('#tiles').innerHTML = tiles.map((t, i) => `<button class="tile" data-go="${t.go}" style="--c:${t.c}"><div class="num">${t.n}</div><div class="lbl">${t.l}</div><small>${t.sub}</small></button>`).join('');
+    $('#tiles').innerHTML = tiles.map((t, i) => `<button class="tile${t.f && t.f === todoFilter ? ' active' : ''}" data-go="${t.go}"${t.f != null ? ` data-filter="${t.f}"` : ''} style="--c:${t.c}" title="${t.f ? '點一下只看這些平板' : ''}"><div class="num">${t.n}</div><div class="lbl">${t.l}</div><small>${t.sub}</small></button>`).join('');
     $('#tiles').querySelectorAll('.tile').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.filter != null) { todoFilter = b.dataset.filter || null; renderTodo(); }
       const sec = document.querySelector(b.dataset.go).closest('section.panel');
       if (sec && TABS.includes(sec.id)) showTab(sec.id);
       $('#tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -171,9 +182,11 @@
   const nightRange = () => `${(data.thresholds.nightStart || '00:00').replace(/^0(\d):/, '$1:')}–${(data.thresholds.nightEnd || '07:30').replace(/^0(\d):/, '$1:')}`;
 
   function renderTodo() {
-    let items = todoItems();
+    let items = shownTodo();
     if (pref.hideDone) items = items.filter((d) => !isDone(d));
-    $('#todoList').innerHTML = items.length ? items.map((d) => `
+    document.querySelectorAll('#tiles .tile').forEach((b) => b.classList.toggle('active', !!todoFilter && b.dataset.filter === todoFilter));
+    const chip = todoFilter ? `<div class="filter-chip">只看：<b>${FILTER_LABEL[todoFilter]()}</b>（${items.length} 台）<button type="button" class="btn-ghost" data-clear-filter>✕ 顯示全部要檢查的</button></div>` : '';
+    $('#todoList').innerHTML = chip + (items.length ? items.map((d) => `
       <div class="todo ${isDone(d) ? 'done' : ''}" style="--c:${todoColor(d)}">
         ${batt(d, todoColor(d))}
         <button class="open" data-id="${d.id}" type="button">
@@ -182,7 +195,7 @@
           <div class="tags">${tags(d)}${loanBadge(d)}</div>
         </button>
         <label class="done-box"><input type="checkbox" data-done="${d.id}" ${isDone(d) ? 'checked' : ''}>已檢查</label>
-      </div>`).join('') : '<div class="empty">🎉 目前沒有需要檢查的平板，充電車都很正常！</div>';
+      </div>`).join('') : (todoFilter ? '<div class="empty">目前沒有符合的平板 👍</div>' : '<div class="empty">🎉 目前沒有需要檢查的平板，充電車都很正常！</div>'));
   }
 
   function renderCarts() {
@@ -295,7 +308,8 @@
     $('#nTodo').textContent = todoItems().filter((d) => !isDone(d)).length || '';
     $('#nStale').textContent = data.devices.filter((d) => d.flags.includes('stale')).length || '';
   }
-  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab === 'todo' && todoFilter) { todoFilter = null; renderTodo(); } showTab(b.dataset.tab); }));
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-clear-filter]')) { todoFilter = null; renderTodo(); } });
   showTab('cartsPanel');
 
   document.addEventListener('click', (e) => {
@@ -369,13 +383,13 @@
     if (d) notifyBorrowers([d]);
   }, true);
   $('#notifyAll') && $('#notifyAll').addEventListener('click', () => notifyBorrowers(data.devices.filter((d) => lentTo(d) && needsCare(d))));
-  $('#notifyTodo') && $('#notifyTodo').addEventListener('click', () => notifyBorrowers(todoItems().filter((d) => !isDone(d))));
+  $('#notifyTodo') && $('#notifyTodo').addEventListener('click', () => notifyBorrowers(shownTodo().filter((d) => !isDone(d))));
   $('#notifyStale') && $('#notifyStale').addEventListener('click', () => notifyBorrowers(data.devices.filter((d) => d.flags.includes('stale'))));
   $('#hideDone').checked = pref.hideDone;
   $('#hideDone').addEventListener('change', (e) => { pref.hideDone = e.target.checked; save(PREF_KEY, pref); renderTodo(); });
   $('#reload').addEventListener('click', () => { fetchData().then(() => data && toast('已重新讀取最新資料')); });
   $('#copyList').addEventListener('click', async () => {
-    const items = todoItems().filter((d) => !isDone(d));
+    const items = shownTodo().filter((d) => !isDone(d));
     const text = items.length ? [`iPad 電量待檢查（${when(data.generatedAt)}）`, ...items.map((d) => `・${where(d)}：${d.battery}%（${d.flags.filter((f) => FLAG[f]).map((f) => FLAG[f].t).join('、')}）`)].join('\n') : '目前沒有需要檢查的平板';
     try { await navigator.clipboard.writeText(text); toast(`已複製 ${items.length} 台的清單，可以貼到 LINE`); } catch { toast('複製失敗，請手動選取'); }
   });

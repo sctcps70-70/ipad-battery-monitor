@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.6.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.7.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -118,7 +118,11 @@
       { n: s.stale, l: `${staleDays()} 天以上沒回報`, sub: '電量資料已過期', c: 'var(--stale)', go: '#staleList' },
     ];
     $('#tiles').innerHTML = tiles.map((t, i) => `<button class="tile" data-go="${t.go}" style="--c:${t.c}"><div class="num">${t.n}</div><div class="lbl">${t.l}</div><small>${t.sub}</small></button>`).join('');
-    $('#tiles').querySelectorAll('.tile').forEach((b) => b.addEventListener('click', () => document.querySelector(b.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'start' })));
+    $('#tiles').querySelectorAll('.tile').forEach((b) => b.addEventListener('click', () => {
+      const sec = document.querySelector(b.dataset.go).closest('section.panel');
+      if (sec && TABS.includes(sec.id)) showTab(sec.id);
+      $('#tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
   }
 
   const staleDays = () => Math.round(data.thresholds.staleHours / 24);
@@ -220,8 +224,26 @@
   }
 
   function render() {
-    applyConfig(); renderStatus(); renderTiles(); renderTodo(); renderCarts(); renderStale(); fillPrintSelect();
+    applyConfig(); renderStatus(); renderTiles(); renderTodo(); renderCarts(); renderStale(); fillPrintSelect(); renderTabCounts();
   }
+
+  // ── 頁籤：預設顯示充電車總覽 ───────────────────────────────
+  const TABS = ['cartsPanel', 'todo', 'stalePanel'];
+  function showTab(id) {
+    TABS.forEach((t) => {
+      $('#' + t).hidden = t !== id;
+      const b = document.querySelector(`[data-tab="${t}"]`);
+      b.classList.toggle('active', t === id);
+      b.setAttribute('aria-selected', String(t === id));
+    });
+  }
+  function renderTabCounts() {
+    $('#nCarts').textContent = new Set(data.devices.filter((d) => d.kind === 'student').map((d) => d.cartLabel)).size || '';
+    $('#nTodo').textContent = todoItems().filter((d) => !isDone(d)).length || '';
+    $('#nStale').textContent = data.devices.filter((d) => d.flags.includes('stale')).length || '';
+  }
+  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  showTab('cartsPanel');
 
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-id]');
@@ -231,7 +253,7 @@
     const id = e.target.dataset?.done; if (!id) return;
     const d = data.devices.find((x) => x.id === id);
     if (e.target.checked) done[doneKey(d)] = Date.now(); else delete done[doneKey(d)];
-    save(DONE_KEY, done); renderTodo();
+    save(DONE_KEY, done); renderTodo(); renderTabCounts();
   });
   $('#detail').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   $('#showTeacher').checked = pref.showTeacher;

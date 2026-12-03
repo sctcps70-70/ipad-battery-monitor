@@ -87,6 +87,10 @@ function doPost(e) {
     }
     return ContentService.createTextOutput(withLoans_(readData_())).setMimeType(ContentService.MimeType.JSON);
   }
+  // 老師在校內看平板車電量（不用登入；只回傳電量，不含任何借用人資料）
+  if (body.action === 'publicView') {
+    try { return json_(publicView_(body.ip)); } catch (err) { return json_({ ok: false, error: '暫時讀不到資料，請稍後再試' }); }
+  }
   if (!sameToken_(body.token, prop_('INGEST_TOKEN'))) return json_({ ok: false, error: 'unauthorized' });
   if (body.action === 'put') {
     if (!body.data || !body.data.devices) return json_({ ok: false, error: 'no data' });
@@ -546,4 +550,28 @@ function saveCarts_(carts, adminEmail) {
   });
   console.log('平板車設定：' + adminEmail + ' 更新 ' + carts.length + ' 台');
   return { ok: true, saved: carts.length };
+}
+
+// ── 老師用：校內網路看平板車電量 ───────────────────────────────
+// 限制方式：網頁先查自己的對外 IP 再送來比對（指令碼屬性 VIEW_IP_PREFIX，預設 163.19.142.）。
+// 這只是「方便的門檻」不是嚴格的安全機制，所以只回傳電量，不含姓名、序號、設備編號、借用資料。
+function publicView_(ip) {
+  var prefix = prop_('VIEW_IP_PREFIX') || '163.19.142.';
+  ip = String(ip || '').trim();
+  if (!ip || ip.indexOf(prefix) !== 0) return { ok: false, error: '只有在學校網路裡才能查看（目前網路 IP：' + (ip || '查不到') + '）' };
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get('publicView');
+  if (hit) return JSON.parse(hit);
+  var data = JSON.parse(withLoans_(readData_()) || '{"devices":[]}');
+  var out = {
+    ok: true, generatedAt: data.generatedAt, school: data.school, thresholds: data.thresholds, carts: data.carts || [],
+    cartDefs: (data.cartDefs || []).map(function (c) { return { no: c.no, label: c.label, slots: c.slots }; }),
+    devices: (data.devices || []).filter(function (d) { return d.kind === 'student' && d.slot != null; }).map(function (d) {
+      return { cart: d.cart, cartLabel: d.cartLabel, slot: d.slot, teacher: !!d.teacher, battery: d.battery,
+        flags: (d.flags || []).filter(function (f) { return ['critical', 'low', 'night', 'persist', 'stale'].indexOf(f) >= 0; }), reportedAt: d.reportedAt };
+    })
+  };
+  var text = JSON.stringify(out);
+  if (text.length < 90000) cache.put('publicView', text, 300);  // 5 分鐘內同一份，減少讀試算表的次數
+  return out;
 }

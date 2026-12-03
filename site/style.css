@@ -180,6 +180,16 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 }
 /* 列印巡車單：螢幕上不顯示，列印時只印這一份 */
 .print-sheet { display: none; }
+/* 管理者登入畫面 */
+.login-gate { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: var(--bg); }
+.login-gate[hidden] { display: none; }
+.login-card { width: min(420px, 100%); background: var(--card); border-radius: 20px; padding: 32px 28px; box-shadow: 0 12px 40px rgba(0,0,0,.08); text-align: center; line-height: 1.7; }
+.login-card h1 { font-size: 24px; margin: 10px 0 4px; }
+.login-card p { color: var(--muted); margin: 0 0 20px; }
+.login-card .login-msg { color: var(--crit); font-weight: 700; min-height: 1.7em; margin: 14px 0 0; }
+#gsiBtn { display: flex; justify-content: center; min-height: 44px; }
+.login-user { font-size: var(--fs-sm, 15px); color: var(--muted); }
+
 @media print {
   @page { size: A4 portrait; margin: 10mm; }
   body { background: #fff !important; }

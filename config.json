@@ -17,7 +17,7 @@
   },
   "utcOffsetHours": 8,
   "historyDays": 14,
-  "_carts說明": "依 Jamf「使用者名稱」（沒填才看裝置名稱）分車。清華附小格式：3-STU10 = 3 號車第 10 格；TEA03 = 3 號車的老師機。",
+  "_carts說明": "依 Jamf「使用者名稱」（沒填才看裝置名稱）分車。清華附小格式：3-STU10 = 3 號車第 10 格；TEA03 = 3 號車的老師機，放在第 30 格。",
   "carts": [
     {
       "prefix": "1-STU",
@@ -66,8 +66,9 @@
     },
     {
       "prefix": "TEA",
-      "label": "老師機（格號＝車號）",
-      "kind": "teacher"
+      "label": "老師機",
+      "kind": "teacher",
+      "into": { "prefix": "{n}-STU", "slot": 30 }
     }
   ],
   "otherLabel": "其他"

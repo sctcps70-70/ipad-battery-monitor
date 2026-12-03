@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.14.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.15.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -63,6 +63,16 @@
   const lentTo = (d) => (d.equip && d.equip.loan) || null;
   const who = (l) => `${l.name}${l.unit ? `（${l.unit}${l.seat ? ` ${l.seat} 號` : ''}）` : ''}`;
   const eid = (d) => (d.equip && d.equip.equipId) || '';
+  // 每台車的電量圓餅圖：綠（50% 以上）／橘（20–49%）／紅（低於 20%）／灰（很久沒更新電量）
+  function cartPie(list) {
+    const n = list.length || 1, c = { ok: 0, low: 0, crit: 0, stale: 0 };
+    list.forEach((d) => { c[level(d)]++; });
+    const p = (k) => Math.round((c[k] / n) * 1000) / 10;
+    const a = (c.ok / n) * 100, b = a + (c.low / n) * 100, e = b + (c.crit / n) * 100;
+    const tip = `50% 以上 ${c.ok} 台（${p('ok')}%）・20–49% ${c.low} 台（${p('low')}%）・低於 20% ${c.crit} 台（${p('crit')}%）・沒更新電量 ${c.stale} 台（${p('stale')}%）`;
+    return `<div class="pie-wrap" title="${tip}"><div class="pie" style="background:conic-gradient(var(--ok) 0 ${a}%, var(--low) ${a}% ${b}%, var(--crit) ${b}% ${e}%, var(--stale) ${e}% 100%)"><span>${Math.round(a)}%</span></div>
+      <ul class="pie-key"><li><i style="--k:var(--ok)"></i>${Math.round(p('ok'))}%</li><li><i style="--k:var(--low)"></i>${Math.round(p('low'))}%</li><li><i style="--k:var(--crit)"></i>${Math.round(p('crit'))}%</li><li><i style="--k:var(--stale)"></i>${Math.round(p('stale'))}%</li></ul></div>`;
+  }
   const needsCare = (d) => isProblem(d) || d.flags.includes('stale');
   // 王小盛 → 王O盛（格子圖上用遮罩姓名）
   const maskName = (n) => { const c = [...String(n || '')]; return c.length <= 1 ? c.join('') : c.length === 2 ? `${c[0]}O` : c[0] + 'O'.repeat(c.length - 2) + c[c.length - 1]; };
@@ -168,7 +178,7 @@
         ${batt(d, todoColor(d))}
         <button class="open" data-id="${d.id}" type="button">
           <div class="where">${esc(where(d))}</div>
-          <div class="meta">${eid(d) ? `<b>${esc(eid(d))}</b>・` : ''}${esc(d.name)}・${ago(d.reportedAt)}更新電量${d.trend != null && d.trend !== 0 ? `・比上次${d.trend > 0 ? '多' : '少'} ${Math.abs(d.trend)}%` : ''}</div>
+          <div class="meta">${eid(d) ? `<b>${esc(eid(d))}</b>・` : ''}${esc(d.name)}${d.serial ? `・${esc(d.serial)}` : ''}・${ago(d.reportedAt)}更新電量${d.trend != null && d.trend !== 0 ? `・比上次${d.trend > 0 ? '多' : '少'} ${Math.abs(d.trend)}%` : ''}</div>
           <div class="tags">${tags(d)}${loanBadge(d)}</div>
         </button>
         <label class="done-box"><input type="checkbox" data-done="${d.id}" ${isDone(d) ? 'checked' : ''}>已檢查</label>
@@ -191,11 +201,11 @@
       const stale = list.filter((d) => d.flags.includes('stale')).length;
       const cl = list[0] && list[0].kind === 'student' ? cartLoanOf(cartNo(list[0])) : null;
       const lentN = list.filter(lentTo).length;
-      return `<div class="cart${data.loanLinked ? ' linked' : ''}"><div class="cart-head"><h3>${esc(k)}</h3>
+      return `<div class="cart${data.loanLinked ? ' linked' : ''}"><div class="cart-head with-pie">${cartPie(list)}<h3>${esc(k)}</h3>
         <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : '・正常'}${stale ? `・${stale} 台沒更新電量` : ''}${lentN && !cl ? `・借出 ${lentN} 台` : ''}</span></div>
         ${cl ? `<div class="cart-loan${cl.overdue ? ' over' : ''}">🚚 整車借出：${esc(maskName(cl.name))}${cl.unit ? `（${esc(cl.unit)}）` : ''}・應還 ${esc(cl.due || '—')}${cl.overdue ? '・已逾期' : ''}</div>` : ''}
         <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''} ${lentTo(d) ? 'lent' : ''} ${d.equip && !lentTo(d) && !['可借用'].includes(d.equip.status) ? 'off' : ''}"
-          style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}${eid(d) ? `（${esc(eid(d))}）` : ''}：${d.battery ?? '?'}%（${ago(d.reportedAt)}更新電量）${d.equip ? `\n${esc(loanText(d))}` : ''}">
+          style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}${eid(d) ? `（${esc(eid(d))}）` : ''}${d.serial ? `\n硬體序號 ${esc(d.serial)}` : ''}\n${d.battery ?? '?'}%（${ago(d.reportedAt)}更新電量）${d.equip ? `\n${esc(loanText(d))}` : ''}">
           <span class="n">${slotNo(d)}${d.teacher ? '<small class="tch">師</small>' : ''}</span><span class="v">${d.battery ?? '?'}</span>${lentTo(d) ? `<span class="who">${esc(maskName(lentTo(d).name))}</span>` : (d.equip && !['可借用'].includes(d.equip.status) ? `<span class="who off">${esc(d.equip.status)}</span>` : (data.loanLinked ? '<span class="who free">可借</span>' : ''))}</button>`).join('')}</div></div>`;
     }).join('');
   }
@@ -207,7 +217,7 @@
     $('#staleList').innerHTML = cartGroups().map(([label, list]) => {
       const st = list.filter((d) => d.flags.includes('stale'));
       if (!st.length) return '';
-      const items = st.map((d) => `<button class="stale-item" data-id="${d.id}" type="button" title="${esc(d.name)}">${d.kind === 'other' ? esc(d.name) : `${slotNo(d)} 號`}<small>${d.battery ?? '?'}%・${ago(d.reportedAt)}</small>${eid(d) ? `<small class="st">${esc(eid(d))}</small>` : ''}${d.equip ? `<small class="st">${esc(loanText(d))}</small>` : ''}</button>`).join('');
+      const items = st.map((d) => `<button class="stale-item" data-id="${d.id}" type="button" title="${esc(d.name)}">${d.kind === 'other' ? esc(d.name) : `${slotNo(d)} 號`}<small>${d.battery ?? '?'}%・${ago(d.reportedAt)}</small>${eid(d) ? `<small class="st">${esc(eid(d))}</small>` : ''}${d.serial ? `<small class="st">${esc(d.serial)}</small>` : ''}${d.equip ? `<small class="st">${esc(loanText(d))}</small>` : ''}</button>`).join('');
       return `<div class="cart stale-cart"><div class="cart-head"><h3>${esc(label)}</h3>
         <span class="sum">${st.length} 台沒更新電量・共 ${list.length} 台</span></div>
         <div class="stale-items">${items}</div>${staleFixHtml('stale-fix')}</div>`;
@@ -250,6 +260,7 @@
       <dl>
         <dt>目前電量</dt><dd>${batt(d)}</dd>
         <dt>裝置名稱</dt><dd>${esc(d.name)}</dd>
+        <dt>硬體序號</dt><dd>${esc(d.serial || '—')}${d.serial && d.equip && d.equip.serial && d.equip.serial !== d.serial ? `<br><b style="color:var(--low)">⚠️ 借用系統登記的是 ${esc(d.equip.serial)}</b>` : ''}${d.serial && d.equip && !d.equip.serial ? '<br><small>借用系統還沒填這台的硬體序號</small>' : ''}</dd>
         <dt>Jamf 使用者</dt><dd>${esc(d.user || '—')}</dd>
         ${eid(d) ? `<dt>設備編號</dt><dd><b>${esc(eid(d))}</b>（${esc(d.equip.equipName)}）</dd>` : ''}
         ${d.equip ? `<dt>借用系統狀態</dt><dd>${esc(d.equip.status || '—')}${d.kind === 'student' && cartNo(d) != null && d.equip.loanCart !== cartNo(d) ? `<br><b style="color:var(--low)">⚠️ 借用系統登記在 ${d.equip.loanCart} 號車，Jamf 是 ${cartNo(d)} 號車，請確認哪邊要更新</b>` : ''}</dd>` : ''}
@@ -414,7 +425,7 @@
       <td class="ps-where"><b>${where}</b></td>
       ${numCell(d)}
       <td>${d.flags.filter((f) => FLAG[f] && f !== 'stale').map((f) => FLAG[f].t).join('、')}</td>
-      <td class="ps-small">${eid(d) ? `<b>${esc(eid(d))}</b>・` : ''}${esc(d.name)}<br>${when(d.reportedAt)} 更新電量${d.equip ? `<br>${esc(loanText(d))}` : ''}</td>
+      <td class="ps-small">${eid(d) ? `<b>${esc(eid(d))}</b>・` : ''}${esc(d.name)}${d.serial ? `<br>序號 ${esc(d.serial)}` : ''}<br>${when(d.reportedAt)} 更新電量${d.equip ? `<br>${esc(loanText(d))}` : ''}</td>
       <td class="ps-checks">□ 換線後會充　□ 換一格會充<br>□ 平板充電孔　□ 其他：＿＿＿＿</td></tr>`;
     const rows = todo.map((d) => [d, `${slotNo(d)} 號`]).concat(teacherTodo.map((d) => [d, '老師機']))
       .sort((a, b) => bySeverity(a[0], b[0])).map(([d, w]) => row(d, w)).join('');

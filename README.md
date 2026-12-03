@@ -1,4 +1,40 @@
-# iPad 電量監控站
+# iPad 電量監控站（清華附小版）
+
+- 監控站網頁：https://sctcps70-70.github.io/ipad-battery-monitor/
+- 只有管理者能看：打開網頁要按「使用 Google 帳戶登入」，Email 在管理者名單上才看得到電量資料。網頁本身是公開的，但不含任何電量資料。
+- 資料流程：Apps Script 鬧鐘每 30 分鐘 → GitHub Actions 從 Jamf 抓電量 → 存到 Apps Script（sctcps70@gmail.com 的雲端硬碟，不公開）→ 管理者登入後網頁向 Apps Script 拿資料。
+- Apps Script 程式在 `gas/monitor/`（專案名稱「iPad 電量監控站（管理者）」）。
+
+## ⚠️ 新增管理者，要改兩個地方
+
+1. Apps Script「專案設定 → 指令碼屬性」的 `ADMINS`，用逗號隔開加上新的 Email。
+2. Google Cloud 的 OAuth 測試使用者名單也要加：https://console.cloud.google.com/auth/audience?project=ipad-battery-monitor
+
+只改其中一個，新管理者會登入失敗。移除管理者時，兩個地方都要刪掉。
+
+## 平板命名規則（Jamf 使用者名稱）
+
+- `3-STU10`：3 號車第 10 格（學生機，會列入待檢查與推播）
+- `TEA03`：3 號車的老師機（只顯示、不推播）
+- 使用者名稱空白時，改看裝置名稱（例如 `iPad 037_5-STU06`）
+- 車名在 `config.json` 的 `carts` 改，例如之後一班一台時把 `3 號車` 改成 `301 班`
+
+## 帳密與設定放在哪裡
+
+| 放在哪 | 名稱 | 用途 |
+|---|---|---|
+| GitHub Secrets | `JAMF_URL`、`JAMF_USER`、`JAMF_PASSWORD` | 登入 Jamf |
+| GitHub Secrets | `GAS_URL`、`GAS_TOKEN` | 把資料送到 Apps Script |
+| Apps Script 指令碼屬性 | `ADMINS` | 管理者 Email 名單 |
+| Apps Script 指令碼屬性 | `CLIENT_ID` | Google 登入按鈕（公開資訊） |
+| Apps Script 指令碼屬性 | `INGEST_TOKEN` | 跟 GitHub 的 `GAS_TOKEN` 一樣 |
+| Apps Script 指令碼屬性 | `GITHUB_TOKEN` | 鬧鐘用的 GitHub 金鑰（一年到期，過期後換一把新的） |
+
+---
+
+以下是原作者（石門國小）的說明，保留供參考。
+
+## 原版說明：iPad 電量監控站
 
 每 30 分鐘自動從 Jamf Pro 讀取全校 iPad 電量，找出可能「充電線沒插好或壞掉」的平板。不用每天登入 Jamf，打開網頁就知道今天要去檢查哪幾台。
 

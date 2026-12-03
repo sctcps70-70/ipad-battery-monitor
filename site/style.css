@@ -189,6 +189,7 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
   .ps-head p { margin: 0 0 3mm; font-size: 10pt; color: #333; }
   .print-sheet h2 { font-size: 13pt; margin: 4mm 0 2mm; border-left: 4px solid #1f6f5c; padding-left: 3mm; }
   .ps-break { break-before: page; }
+  .ps-page + .ps-page { break-before: page; }
   .ps-legend { display: flex; flex-wrap: wrap; gap: 2mm 5mm; font-size: 9pt; margin-bottom: 2mm; }
   .ps-legend i { display: inline-block; width: 4mm; height: 4mm; border-radius: 1mm; margin-right: 1mm; vertical-align: -0.6mm; border: 1px solid #555; }
   .ps-ok { background: #d7f0df; } .ps-low { background: #ffe2b8; } .ps-crit { background: #f9c9c2; } .ps-stale { background: #e6e8ea; }

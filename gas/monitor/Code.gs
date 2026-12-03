@@ -202,7 +202,8 @@ function checkData() {
 // 指令碼屬性 LOAN_SHEET_ID：equipment-loan 的試算表 ID（只讀，不會改借用資料）
 var LOAN_SHEETS = { equipment: '設備清冊', loans: '借用紀錄', users: '使用者' };
 var POS_SHEETS = { carts: '平板車', log: '位置異動紀錄' };
-var CART_HEADERS = ['車號', '平板車名稱', '格數', '備註', '更新時間'];
+var CART_HEADERS = ['車號', '平板車名稱', '格數', '備註', '更新時間', '車輛代碼'];
+var CART_CODE_COL = 6;  // 「平板車」第 6 欄：每台車固定的代碼（QR Code 用），產生後不再改
 var POS_LOG_HEADERS = ['時間', '管理者', '設備編號', '硬體序號', '原車號', '原車內編號', '新車號', '新車內編號'];
 var SERIAL_COL = 14;  // 設備清冊第 14 欄「硬體序號」（接在「車內編號」後面）
 var ACTIVE_LOAN = ['借出中', '逾期'];
@@ -260,7 +261,7 @@ function loanIndex_() {
   var carts = {};
   read(POS_SHEETS.carts).forEach(function (r) {
     var n = posNum_(r[0]);
-    if (n) carts[n] = { no: n, name: String(r[1] || '').trim(), slots: posNum_(r[2]) || 30, note: String(r[3] || '').trim() };
+    if (n) carts[n] = { no: n, name: String(r[1] || '').trim(), slots: posNum_(r[2]) || 30, note: String(r[3] || '').trim(), code: String(r[CART_CODE_COL - 1] || '').trim().toUpperCase() };
   });
   return { byNo: byNo, byCart: byCart, bySerial: bySerial, carts: carts, emails: emails };
 }
@@ -345,7 +346,7 @@ function withLoans_(text) {
     var c = idx.carts[n] || {};
     var label = cartLabel_(n, idx);
     if (data.carts.indexOf(label) < 0) data.carts.push(label);
-    return { no: n, name: c.name || '', label: label, slots: c.slots || 30, note: c.note || '' };
+    return { no: n, name: c.name || '', label: label, slots: c.slots || 30, note: c.note || '', code: c.code || '' };
   });
   data.cartLoans = {};
   Object.keys(idx.byCart).forEach(function (n) {
@@ -537,19 +538,52 @@ function saveCarts_(carts, adminEmail) {
   var ss = SpreadsheetApp.openById(prop_('LOAN_SHEET_ID'));
   var sh = ensurePosSheet_(ss, POS_SHEETS.carts, CART_HEADERS);
   var last = sh.getLastRow();
+  if (!sh.getRange(1, CART_CODE_COL).getValue()) sh.getRange(1, CART_CODE_COL).setValue(CART_HEADERS[CART_CODE_COL - 1]);
   var rows = last >= 2 ? sh.getRange(2, 1, last - 1, CART_HEADERS.length).getValues() : [];
-  var at = {}; rows.forEach(function (r, i) { var n = posNum_(r[0]); if (n) at[n] = i; });
+  var at = {}, used = {};
+  rows.forEach(function (r, i) { var n = posNum_(r[0]); if (n) at[n] = i; var k = String(r[CART_CODE_COL - 1] || '').trim().toUpperCase(); if (k) used[k] = true; });
   var now = new Date(), seen = {};
   carts.forEach(function (c) {
     var n = posNum_(c.no);
     if (!n) throw new Error('車號要是正整數');
     if (seen[n]) throw new Error(n + ' 號車重複'); seen[n] = true;
     var row = [n, String(c.name || '').trim().slice(0, 40), Math.min(60, posNum_(c.slots) || 30), String(c.note || '').trim().slice(0, 100), now];
-    if (at[n] != null) sh.getRange(at[n] + 2, 1, 1, row.length).setValues([row]);
-    else sh.appendRow(row);
+    if (at[n] != null) {
+      sh.getRange(at[n] + 2, 1, 1, row.length).setValues([row]);  // 只改前 5 欄，車輛代碼不動
+      if (!String(rows[at[n]][CART_CODE_COL - 1] || '').trim()) sh.getRange(at[n] + 2, CART_CODE_COL).setValue(newCartCode_(used));
+    } else sh.appendRow(row.concat([newCartCode_(used)]));
   });
   console.log('平板車設定：' + adminEmail + ' 更新 ' + carts.length + ' 台');
   return { ok: true, saved: carts.length };
+}
+
+/** 車輛代碼：C＋4 碼（不用 0/O/1/I/L 這些容易看錯的字），一台車一個，產生後固定不變 */
+function newCartCode_(used) {
+  var abc = '23456789ABCDEFGHJKMNPQRSTUVWXYZ', code;
+  do { code = 'C'; for (var i = 0; i < 4; i++) code += abc.charAt(Math.floor(Math.random() * abc.length)); } while (used[code]);
+  used[code] = true;
+  return code;
+}
+
+/** 有平板、但「平板車」工作表還沒有代碼的車，補上代碼（沒有那一列就新增一列）。回傳補了幾台 */
+function ensureCartCodes_(nos) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.openById(prop_('LOAN_SHEET_ID'));
+    var sh = ensurePosSheet_(ss, POS_SHEETS.carts, CART_HEADERS);
+    if (!sh.getRange(1, CART_CODE_COL).getValue()) sh.getRange(1, CART_CODE_COL).setValue(CART_HEADERS[CART_CODE_COL - 1]);
+    var last = sh.getLastRow();
+    var rows = last >= 2 ? sh.getRange(2, 1, last - 1, CART_HEADERS.length).getValues() : [];
+    var at = {}, used = {}, added = 0, now = new Date();
+    rows.forEach(function (r, i) { var n = posNum_(r[0]); if (n) at[n] = i; var k = String(r[CART_CODE_COL - 1] || '').trim().toUpperCase(); if (k) used[k] = true; });
+    nos.forEach(function (n) {
+      if (at[n] == null) { sh.appendRow([n, '', 30, '', now, newCartCode_(used)]); added++; }
+      else if (!String(rows[at[n]][CART_CODE_COL - 1] || '').trim()) { sh.getRange(at[n] + 2, CART_CODE_COL).setValue(newCartCode_(used)); added++; }
+    });
+    if (added) console.log('補上車輛代碼：' + added + ' 台');
+    return added;
+  } finally { lock.releaseLock(); }
 }
 
 // ── 老師用：校內網路看平板車電量 ───────────────────────────────
@@ -563,9 +597,11 @@ function publicView_(ip) {
   var hit = cache.get('publicView');
   if (hit) return JSON.parse(hit);
   var data = JSON.parse(withLoans_(readData_()) || '{"devices":[]}');
+  var noCode = (data.cartDefs || []).filter(function (c) { return !c.code; }).map(function (c) { return c.no; });
+  if (noCode.length && ensureCartCodes_(noCode)) data = JSON.parse(withLoans_(readData_()) || '{"devices":[]}');
   var out = {
     ok: true, generatedAt: data.generatedAt, school: data.school, thresholds: data.thresholds, carts: data.carts || [],
-    cartDefs: (data.cartDefs || []).map(function (c) { return { no: c.no, label: c.label, slots: c.slots }; }),
+    cartDefs: (data.cartDefs || []).map(function (c) { return { no: c.no, label: c.label, slots: c.slots, code: c.code }; }),
     devices: (data.devices || []).filter(function (d) { return d.kind === 'student' && d.slot != null; }).map(function (d) {
       return { cart: d.cart, cartLabel: d.cartLabel, slot: d.slot, teacher: !!d.teacher, battery: d.battery,
         flags: (d.flags || []).filter(function (f) { return ['critical', 'low', 'night', 'persist', 'stale'].indexOf(f) >= 0; }), reportedAt: d.reportedAt };

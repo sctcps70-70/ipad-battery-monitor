@@ -180,6 +180,16 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 }
 /* 列印巡車單：螢幕上不顯示，列印時只印這一份 */
 .print-sheet { display: none; }
+/* 頁籤：充電車總覽／今天要去檢查／很久沒回報 */
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; padding: 6px 0; background: var(--bg); }
+.tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 10px 18px; font: inherit; font-weight: 700; cursor: pointer; }
+.tab:hover { border-color: var(--brand); }
+.tab.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.tab-n { display: inline-block; min-width: 1.6em; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: rgba(0,0,0,.08); font-size: .85em; text-align: center; }
+.tab.active .tab-n { background: rgba(255,255,255,.25); }
+.tab-n:empty { display: none; }
+.panel[hidden] { display: none; }
+
 /* 管理者登入畫面 */
 .login-gate { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: var(--bg); }
 .login-gate[hidden] { display: none; }

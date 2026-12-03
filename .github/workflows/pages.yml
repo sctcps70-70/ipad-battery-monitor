@@ -1,0 +1,38 @@
+name: 發布網頁（只有網頁程式，沒有電量資料）
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 分享卡片網址換成這個專案的網址
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          site="https://${owner}.github.io/${GITHUB_REPOSITORY#*/}/"
+          sed -i "s#https://cagoooo.github.io/ipad-battery-monitor/#${site}#g" site/index.html
+          rm -f site/data.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

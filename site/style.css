@@ -142,6 +142,9 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 .nd-s, .nd-b { display: block; width: 100%; margin-top: 3px; padding: 8px 10px; border: 1px solid #cfcac0; border-radius: 8px; font: inherit; font-size: 14px; color: inherit; box-sizing: border-box; }
 .nd-b { line-height: 1.5; resize: vertical; }
 .nd-actions { display: flex; justify-content: flex-end; gap: 10px; position: sticky; bottom: -24px; background: #fff; padding: 10px 0 4px; }
+.tile.active { outline: 3px solid var(--c); outline-offset: 2px; }
+.filter-chip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: #eef5f2; font-size: var(--fs-sm); }
+.filter-chip button { margin-left: auto; }
 .cart-head.with-pie { align-items: center; justify-content: flex-start; }
 .cart-head.with-pie .sum { flex-basis: 100%; }
 .pie-wrap { display: flex; align-items: center; gap: 8px; margin-right: 4px; }

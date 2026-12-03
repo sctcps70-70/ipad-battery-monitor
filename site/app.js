@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.13.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.14.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -18,6 +18,8 @@
   let data = null;
   let done = load(DONE_KEY, {});
   const pref = Object.assign({ showTeacher: false, hideDone: false }, load(PREF_KEY, {}));
+  // 位置管理（✏️ 編輯位置）的暫存：id → { cart, slot }
+  const POS = { on: false, pos: new Map(), orig: new Map(), sel: new Set() };
 
   function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式 */ } }
@@ -174,6 +176,8 @@
   }
 
   function renderCarts() {
+    $('#carts').classList.toggle('pe-mode', POS.on);
+    if (POS.on) { renderPosEditor(); return; }
     const groups = new Map();
     for (const d of data.devices) {
       const k = d.cartLabel; if (!groups.has(k)) groups.set(k, []);
@@ -581,6 +585,179 @@
       }).catch(() => {});
     }
   }
+
+  // ── 位置管理：設定平板在哪台車、哪一格，用「硬體序號」回寫借用系統的車號／車內編號 ──
+  const cartDefs = () => {
+    const defs = (data.cartDefs || []).map((c) => ({ ...c }));
+    const have = new Set(defs.map((c) => c.no));
+    POS.pos.forEach((p) => { if (p && p.cart && !have.has(p.cart)) { have.add(p.cart); defs.push({ no: p.cart, name: '', label: `${p.cart} 號車`, slots: 30 }); } });
+    return defs.sort((a, b) => a.no - b.no);
+  };
+  const canMove = (d) => !!(d.serial && d.equip && d.equip.serial && d.equip.serial === d.serial);
+  const posKey = (p) => (p && p.cart && p.slot ? `${p.cart}-${p.slot}` : '');
+  function startPosEdit() {
+    POS.on = true; POS.sel.clear(); POS.pos.clear(); POS.orig.clear();
+    data.devices.forEach((d) => {
+      const n = cartNo(d), p = d.kind === 'student' && n && d.slot ? { cart: n, slot: d.slot } : null;
+      POS.pos.set(d.id, p); POS.orig.set(d.id, p);
+    });
+    showTab('cartsPanel'); renderCarts();
+  }
+  const posChanged = () => data.devices.filter((d) => posKey(POS.pos.get(d.id)) !== posKey(POS.orig.get(d.id)));
+  function renderPosEditor() {
+    const defs = cartDefs(), at = new Map(), tray = [];
+    data.devices.forEach((d) => { const k = posKey(POS.pos.get(d.id)); if (k) at.set(k, d); else tray.push(d); });
+    const chg = new Set(posChanged().map((d) => d.id));
+    const chip = (d, p) => `<button type="button" class="pe-cell dev${POS.sel.has(d.id) ? ' sel' : ''}${chg.has(d.id) ? ' chg' : ''}${canMove(d) ? '' : ' locked'}" draggable="${canMove(d)}" data-pe-id="${d.id}"${p ? ` data-pe-cart="${p.cart}" data-pe-slot="${p.slot}"` : ''} title="${esc(d.name)}${eid(d) ? `（${esc(eid(d))}）` : ''}${canMove(d) ? '' : '\n沒有硬體序號或借用系統對不到，不能移動'}">
+        <span class="pn">${p ? String(p.slot).padStart(2, '0') : '—'}${d.teacher ? '師' : ''}</span><span class="pe">${esc(eid(d) || String(d.name).replace(/^iPad\s*/i, ''))}</span>${lentTo(d) ? `<span class="pw">${esc(maskName(lentTo(d).name))}${lentTo(d).seat ? ` ${esc(lentTo(d).seat)}` : ''}</span>` : ''}</button>`;
+    const n = posChanged().length;
+    $('#carts').innerHTML = `
+      <div class="pe-bar">
+        <span>已選 <b>${POS.sel.size}</b> 台</span>
+        <select id="peTarget">${defs.map((c) => `<option value="${c.no}">${esc(c.label || `${c.no} 號車`)}</option>`).join('')}</select>
+        <button class="btn-ghost" type="button" id="peMoveTo" ${POS.sel.size ? '' : 'disabled'}>移到這台車的空格</button>
+        <button class="btn-ghost" type="button" id="peUnplace" ${POS.sel.size ? '' : 'disabled'}>移出（未放車）</button>
+        <button class="btn-ghost" type="button" id="peClear" ${POS.sel.size ? '' : 'disabled'}>取消選取</button>
+        <span class="pe-sp"></span>
+        <span>異動 <b>${n}</b> 筆</span>
+        <button class="btn" type="button" id="peSave" ${n ? '' : 'disabled'}>💾 儲存到借用系統</button>
+        <button class="btn-ghost" type="button" id="peReset" ${n ? '' : 'disabled'}>復原</button>
+        <button class="btn-ghost" type="button" id="peSnap" title="把畫面上目前的位置，全部寫進借用系統的車號／車內編號">📥 目前位置全部寫入</button>
+        <button class="btn-ghost" type="button" id="peExit">結束編輯</button>
+      </div>
+      <p class="hint pe-help">點一台平板選取，再點另一台＝兩台互換；點空格＝移過去。按住 Ctrl（Mac 是 ⌘）可以多選，再點空格或用「移到這台車」一次放好。電腦上也可以直接拖拉。灰色的平板沒有硬體序號，請先在借用系統補上。</p>
+      ${defs.map((c) => `<div class="cart pe-cart"><div class="cart-head"><h3>${esc(c.label || `${c.no} 號車`)} <small>（${c.no} 號車・${c.slots} 格）</small></h3>
+        <button class="btn-ghost pe-seat" type="button" data-pe-seat="${c.no}" title="借出中的平板依借用人座號放到同號的格子">依座號排列</button></div>
+        <div class="pe-grid">${Array.from({ length: Math.max(c.slots, ...[...at.keys()].filter((k) => k.startsWith(c.no + '-')).map((k) => Number(k.split('-')[1]))) }, (_, i) => i + 1).map((s) => {
+          const d = at.get(`${c.no}-${s}`);
+          return d ? chip(d, { cart: c.no, slot: s }) : `<button type="button" class="pe-cell vacant" data-pe-cart="${c.no}" data-pe-slot="${s}">${String(s).padStart(2, '0')}</button>`;
+        }).join('')}</div></div>`).join('')}
+      <div class="cart pe-cart pe-tray" data-pe-tray="1"><div class="cart-head"><h3>未放車（${tray.length} 台）</h3></div>
+        <div class="pe-grid">${tray.map((d) => chip(d, null)).join('') || '<span class="hint">沒有</span>'}</div></div>
+      <div class="pe-pad"></div>`;
+  }
+  const firstEmpty = (cart, from = 1, taken = new Set()) => {
+    const def = cartDefs().find((c) => c.no === cart) || { slots: 30 };
+    const used = new Set(data.devices.map((d) => posKey(POS.pos.get(d.id))).filter(Boolean));
+    for (let s = from; s <= def.slots; s++) { const k = `${cart}-${s}`; if (!used.has(k) && !taken.has(k)) return s; }
+    return null;
+  };
+  function placeSelected(cart, from) {
+    const ids = [...POS.sel].filter((id) => canMove(data.devices.find((d) => d.id === id)));
+    ids.forEach((id) => POS.pos.set(id, null));  // 先拿起來，空出原本的格子
+    const taken = new Set(); let s = from || 1, miss = 0;
+    ids.forEach((id) => {
+      const slot = firstEmpty(cart, s, taken);
+      if (!slot) { miss++; POS.pos.set(id, POS.orig.get(id)); return; }
+      POS.pos.set(id, { cart, slot }); taken.add(`${cart}-${slot}`); s = slot + 1;
+    });
+    if (miss) toast(`${cart} 號車空格不夠，有 ${miss} 台沒放進去`);
+    POS.sel.clear(); renderCarts();
+  }
+  function swapOrMove(id, cart, slot) {
+    const d = data.devices.find((x) => x.id === id); if (!canMove(d)) return;
+    const other = data.devices.find((x) => posKey(POS.pos.get(x.id)) === `${cart}-${slot}`);
+    if (other && other.id === id) return;
+    if (other && !canMove(other)) { toast('那一格的平板沒有硬體序號，不能互換'); return; }
+    const from = POS.pos.get(id);
+    POS.pos.set(id, { cart, slot });
+    if (other) POS.pos.set(other.id, from);
+    POS.sel.clear(); renderCarts();
+  }
+  function seatSort(cart) {
+    const def = cartDefs().find((c) => c.no === cart) || { slots: 30 };
+    const inCart = data.devices.filter((d) => (POS.pos.get(d.id) || {}).cart === cart);
+    const want = new Map(), dup = [], fixed = new Set();
+    inCart.forEach((d) => {
+      if (!canMove(d) || d.teacher) { fixed.add((POS.pos.get(d.id) || {}).slot); return; }
+      const seat = lentTo(d) && Number(String(lentTo(d).seat || '').replace(/\D/g, ''));
+      if (!seat || seat > def.slots) return;
+      if (want.has(seat)) dup.push(seat); else want.set(seat, d.id);
+    });
+    if (!want.size) { toast('這台車沒有借出中、有座號的平板'); return; }
+    dup.forEach((s) => want.delete(s));
+    [...want.keys()].forEach((s) => { if (fixed.has(s)) { dup.push(s); want.delete(s); } });
+    const placed = new Set(want.values());
+    const used = new Set([...fixed, ...want.keys()]);
+    want.forEach((id, s) => POS.pos.set(id, { cart, slot: s }));
+    inCart.filter((d) => canMove(d) && !d.teacher && !placed.has(d.id)).forEach((d) => {
+      const cur = (POS.pos.get(d.id) || {}).slot;
+      if (cur && !used.has(cur)) { used.add(cur); return; }
+      let s = 1; while (s <= def.slots && used.has(s)) s++;
+      if (s <= def.slots) { POS.pos.set(d.id, { cart, slot: s }); used.add(s); } else POS.pos.set(d.id, null);
+    });
+    toast(`已依座號排好 ${want.size} 台${dup.length ? `；座號 ${[...new Set(dup)].join('、')} 有重複或被固定的平板占用，請手動處理` : ''}（還沒儲存）`);
+    renderCarts();
+  }
+  async function savePositions(list, msg) {
+    const moves = list.filter(canMove).map((d) => { const p = POS.pos.get(d.id); return { serial: d.serial, cart: p ? p.cart : '', slot: p ? p.slot : '' }; });
+    if (!moves.length) { toast('沒有可以儲存的異動'); return; }
+    const lines = list.filter(canMove).slice(0, 15).map((d) => { const a = POS.orig.get(d.id), b = POS.pos.get(d.id); return `${eid(d) || d.name}：${a ? `${a.cart} 號車 ${a.slot} 號` : '未放車'} → ${b ? `${b.cart} 號車 ${b.slot} 號` : '未放車'}`; });
+    if (!confirm(`${msg}\n\n${lines.join('\n')}${moves.length > 15 ? `\n…共 ${moves.length} 台` : ''}`)) return;
+    toast('儲存中…');
+    try {
+      const r = await window.__adminCall('setPositions', { moves });
+      if (r.error) { toast(`儲存失敗：${r.error}`); return; }
+      toast(`已寫入借用系統 ${r.changed} 台`);
+      POS.on = false; POS.sel.clear(); await fetchData();
+    } catch (e) { toast('儲存失敗，請稍後再試'); }
+  }
+  $('#posEdit') && $('#posEdit').addEventListener('click', () => { if (!window.__adminCall) { toast('這個版本不支援'); return; } startPosEdit(); });
+  $('#carts').addEventListener('click', (e) => {
+    if (!POS.on) return;
+    const t = e.target;
+    if (t.id === 'peExit') { if (posChanged().length && !confirm('有還沒儲存的異動，確定要離開？')) return; POS.on = false; renderCarts(); return; }
+    if (t.id === 'peReset') { POS.orig.forEach((p, id) => POS.pos.set(id, p)); POS.sel.clear(); renderCarts(); return; }
+    if (t.id === 'peClear') { POS.sel.clear(); renderCarts(); return; }
+    if (t.id === 'peUnplace') { POS.sel.forEach((id) => { if (canMove(data.devices.find((d) => d.id === id))) POS.pos.set(id, null); }); POS.sel.clear(); renderCarts(); return; }
+    if (t.id === 'peMoveTo') { placeSelected(Number($('#peTarget').value), 1); return; }
+    if (t.id === 'peSave') { savePositions(posChanged(), `確定把 ${posChanged().length} 筆位置異動寫入借用系統？`); return; }
+    if (t.id === 'peSnap') { const all = data.devices.filter((d) => canMove(d) && POS.pos.get(d.id) && d.posFrom !== 'loan'); savePositions(all.concat(posChanged().filter((d) => !all.includes(d))), `把畫面上 ${all.length} 台平板目前的位置寫入借用系統（車號／車內編號）？之後位置就以借用系統為準。`); return; }
+    const seat = t.closest('[data-pe-seat]'); if (seat) { seatSort(Number(seat.dataset.peSeat)); return; }
+    const cell = t.closest('.pe-cell'); if (!cell) return;
+    if (cell.dataset.peId) {
+      const id = cell.dataset.peId, d = data.devices.find((x) => x.id === id);
+      if (!canMove(d)) { toast('這台沒有硬體序號（或借用系統對不到），請先在借用系統補上'); return; }
+      if (e.ctrlKey || e.metaKey || e.shiftKey) { POS.sel.has(id) ? POS.sel.delete(id) : POS.sel.add(id); renderCarts(); return; }
+      if (POS.sel.size === 1 && !POS.sel.has(id) && cell.dataset.peCart) { swapOrMove([...POS.sel][0], Number(cell.dataset.peCart), Number(cell.dataset.peSlot)); return; }
+      if (POS.sel.size === 1 && POS.sel.has(id)) POS.sel.clear(); else { POS.sel.clear(); POS.sel.add(id); }
+      renderCarts(); return;
+    }
+    if (POS.sel.size) placeSelected(Number(cell.dataset.peCart), Number(cell.dataset.peSlot));
+  });
+  $('#carts').addEventListener('dragstart', (e) => { const c = e.target.closest && e.target.closest('.pe-cell.dev'); if (POS.on && c) e.dataTransfer.setData('text/plain', c.dataset.peId); });
+  $('#carts').addEventListener('dragover', (e) => { if (POS.on && e.target.closest && e.target.closest('.pe-cell, .pe-tray')) e.preventDefault(); });
+  $('#carts').addEventListener('drop', (e) => {
+    if (!POS.on) return; const id = e.dataTransfer.getData('text/plain'); if (!id) return; e.preventDefault();
+    const cell = e.target.closest('.pe-cell');
+    if (cell && cell.dataset.peCart) { swapOrMove(id, Number(cell.dataset.peCart), Number(cell.dataset.peSlot)); return; }
+    if (e.target.closest('.pe-tray')) { POS.pos.set(id, null); POS.sel.clear(); renderCarts(); }
+  });
+
+  // ── 平板車設定：車號固定，名稱（班級或用途）、格數可以改，存到借用系統的「平板車」工作表 ──
+  function openCartDlg() {
+    const defs = cartDefs();
+    const row = (c) => `<tr><td><input class="cd-no" type="number" min="1" value="${c.no || ''}" ${c.no ? 'readonly' : ''}></td><td><input class="cd-name" value="${esc(c.name || '')}" placeholder="${c.no ? `${c.no} 號車` : '例如：501 班'}"></td><td><input class="cd-slots" type="number" min="1" max="60" value="${c.slots || 30}"></td><td><input class="cd-note" value="${esc(c.note || '')}"></td></tr>`;
+    $('#cartBody').innerHTML = `<h3>🛒 平板車設定</h3>
+      <p class="hint">平板車名稱可以寫班級或用途，例如「501 班」「自然教室」。換班時只要改名稱，車上的平板不用動。名稱空白就顯示「N 號車」。</p>
+      <table class="cd-table"><thead><tr><th>車號</th><th>平板車名稱</th><th>格數</th><th>備註</th></tr></thead><tbody>${defs.map(row).join('')}</tbody></table>
+      <p><button class="btn-ghost" type="button" id="cdAdd">＋ 新增一台車</button></p>
+      <div class="nd-actions"><button class="btn-ghost" type="button" id="cdCancel">取消</button><button class="btn" type="button" id="cdSave">儲存</button></div>`;
+    $('#cdAdd').onclick = () => { const no = Math.max(0, ...cartDefs().map((c) => c.no), ...[...document.querySelectorAll('.cd-no')].map((x) => Number(x.value) || 0)) + 1; $('#cartBody tbody').insertAdjacentHTML('beforeend', row({ no: 0, slots: 30 }).replace('value=""', `value="${no}"`)); };
+    $('#cdCancel').onclick = () => $('#cartDlg').close();
+    $('#cdSave').onclick = async () => {
+      const carts = [...document.querySelectorAll('#cartBody tbody tr')].map((tr) => ({ no: Number(tr.querySelector('.cd-no').value), name: tr.querySelector('.cd-name').value.trim(), slots: Number(tr.querySelector('.cd-slots').value) || 30, note: tr.querySelector('.cd-note').value.trim() })).filter((c) => c.no > 0);
+      $('#cdSave').disabled = true; toast('儲存中…');
+      try {
+        const r = await window.__adminCall('saveCarts', { carts });
+        if (r.error) { toast(`儲存失敗：${r.error}`); return; }
+        toast(`已儲存 ${r.saved} 台平板車`); $('#cartDlg').close(); await fetchData();
+      } catch (e) { toast('儲存失敗，請稍後再試'); } finally { $('#cdSave').disabled = false; }
+    };
+    $('#cartDlg').showModal();
+  }
+  $('#cartSetup') && $('#cartSetup').addEventListener('click', () => { if (!window.__adminCall) { toast('這個版本不支援'); return; } openCartDlg(); });
+  $('#cartDlg').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
   fetchData();
   checkVersion();

@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def load_config(path=None):
     """讀 config.json（學校名稱、分車、門檻），並設定下面會用到的全域值。"""
-    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, OTHER
+    global CFG, TPE, LOW, CRITICAL, NIGHT_FULL, STALE_HOURS, HISTORY_DAYS, NIGHT_START, NIGHT_END, CARTS, OTHER, INTO
     CFG = json.load(open(path or os.path.join(ROOT, "config.json"), encoding="utf-8"))
     th = CFG.get("thresholds", {})
     LOW = th.get("low", 50)                  # 低於這個百分比 → 需要追蹤
@@ -47,6 +47,8 @@ def load_config(path=None):
     NIGHT_END = hm(CFG.get("night", {}).get("end", "07:30"))
     # 依 Jamf 使用者名稱（或裝置名稱）裡的代號分車
     CARTS = [(c["prefix"].upper(), c["label"], c.get("kind", "student")) for c in CFG.get("carts", [])]
+    # 老師機放進某台車的固定格子，例如 TEA01 → 1-STU 的 30 號（config 的 "into": {"prefix": "{n}-STU", "slot": 30}）
+    INTO = {c["prefix"].upper(): c["into"] for c in CFG.get("carts", []) if c.get("into")}
     OTHER = CFG.get("otherLabel", "其他")
     return CFG
 
@@ -147,6 +149,18 @@ def classify(username: str, name: str):
     return "OTHER", OTHER, "other", None
 
 
+def place(username: str, name: str):
+    """分車＋把老師機放進它那台車的固定格子。回傳 (cart, label, kind, slot, teacher)"""
+    cart, label, kind, slot = classify(username, name)
+    into = INTO.get(cart)
+    if into and slot is not None:
+        target = into["prefix"].replace("{n}", str(slot)).upper()
+        for p, l, k in CARTS:
+            if p == target:
+                return p, l, k, int(into.get("slot", 30)), True
+    return cart, label, kind, slot, kind == "teacher"
+
+
 def is_night(t: dt.datetime):
     hm = t.astimezone(TPE).timetuple()[3:5]
     if NIGHT_START <= NIGHT_END:
@@ -184,7 +198,7 @@ def build(devs, prev, now):
         did = str(x.get("mobileDeviceId"))
         name = g.get("displayName") or ""
         user = ul.get("username") or ""
-        cart, cart_label, kind, slot = classify(user, name)
+        cart, cart_label, kind, slot, teacher = place(user, name)
         bat = h.get("batteryLevel")
         rep = parse_time(g.get("lastInventoryUpdateDate"))
         contact = parse_time(g.get("lastContactDate"))
@@ -230,7 +244,7 @@ def build(devs, prev, now):
 
         out.append({
             "id": did, "name": name, "user": user, "cart": cart, "cartLabel": cart_label,
-            "kind": kind, "slot": slot, "model": h.get("model") or "", "battery": bat,
+            "kind": kind, "slot": slot, "teacher": teacher, "model": h.get("model") or "", "battery": bat,
             "reportedAt": iso(rep), "contactAt": iso(contact), "trend": trend,
             "flags": flags, "nightOf": night_of, "history": hist,
         })

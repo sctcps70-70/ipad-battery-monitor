@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>平板車 QR Code｜清華附小</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=1.18.0">
+<style>
+  .qr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px 0; }
+  .qr-bar .hint { flex: 1 1 320px; }
+  .qr-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .qr-card { position: relative; background: #fff; border: 2px solid var(--ink); border-radius: 16px; padding: 18px 16px 14px; text-align: center; break-inside: avoid; }
+  .qr-card.off { opacity: .35; }
+  .qr-card .pick { position: absolute; top: 10px; left: 12px; font-size: 13px; color: var(--muted); }
+  .qr-card .name { font-size: 30px; font-weight: 900; margin: 6px 0 2px; }
+  .qr-card .no { font-size: 15px; color: var(--muted); margin-bottom: 10px; }
+  .qr-card .now { font-size: 12px; color: var(--muted); margin-top: 18px; }
+  .qr-card .no b { font-family: ui-monospace, Menlo, monospace; font-size: 18px; color: var(--ink); letter-spacing: .08em; }
+  .qr-card .code svg { width: 72%; height: auto; display: block; margin: 0 auto; }
+  .qr-card .how { font-size: 15px; font-weight: 700; margin: 10px 0 4px; }
+  .qr-card .note { font-size: 12px; color: var(--muted); }
+  .qr-card .url { font-size: 10px; color: var(--muted); word-break: break-all; margin-top: 6px; }
+  @media print {
+    @page { size: A4; margin: 10mm; }
+    body { background: #fff; }
+    body > main.qr-main { display: block !important; }
+    .top, .qr-bar, .qr-card .pick, .qr-card .now, .qr-card.off { display: none !important; }
+    .wrap { max-width: none; padding: 0; }
+    .qr-sheet { grid-template-columns: 1fr 1fr; gap: 8mm; }
+    .qr-card { height: 128mm; display: flex; flex-direction: column; justify-content: center; border-width: 1.5px; }
+    .qr-card.brk { break-after: page; }
+    .qr-card .name { font-size: 26pt; }
+    .qr-card .code svg { width: 62mm; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <img src="icon.svg" alt="" width="44" height="44">
+      <div>
+        <h1>平板車 QR Code</h1>
+        <p>印出來貼在平板車上，老師用手機掃描就能看這台車的電量</p>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap qr-main" id="printSheet">
+  <div class="qr-bar">
+    <p class="hint" id="qrHint">讀取平板車清單中…</p>
+    <button class="btn-ghost" type="button" id="qrAll">全選</button>
+    <button class="btn-ghost" type="button" id="qrNone">全不選</button>
+    <button class="btn" type="button" id="qrPrint">🖨️ 列印勾選的（一頁 4 張）</button>
+  </div>
+  <div class="qr-sheet" id="qrSheet"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="qr.js?v=1.18.0"></script>
+</body>
+</html>

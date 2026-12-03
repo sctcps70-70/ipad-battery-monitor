@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.4.5'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.5.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -216,7 +216,7 @@
   }
 
   function render() {
-    applyConfig(); renderStatus(); renderTiles(); renderTodo(); renderCarts(); renderStale();
+    applyConfig(); renderStatus(); renderTiles(); renderTodo(); renderCarts(); renderStale(); fillPrintSelect();
   }
 
   document.addEventListener('click', (e) => {
@@ -259,49 +259,71 @@
       .map((k) => [k, groups.get(k).sort((a, b) => (a.slot ?? 999) - (b.slot ?? 999) || a.name.localeCompare(b.name))]);
   }
 
+  // 每台車的老師機：TEA03 = 3 號車（格號＝車號），印 3 號車時一起印
+  const cartNo = (d) => { const m = String(d.cart || '').match(/^(\d+)-/); return m ? Number(m[1]) : null; };
+  const teacherOf = (n) => data.devices.filter((d) => d.kind === 'teacher' && d.slot === n);
+
+  function slotCell(d, th, label) {
+    let cls;
+    if (d.flags.includes('stale')) cls = 'stale';
+    else if (d.flags.includes('critical')) cls = 'crit';
+    else if ((d.battery ?? 0) < th.low) cls = 'low';
+    else cls = 'ok';
+    if (isProblem(d)) cls += ' flag';
+    return `<div class="ps-slot ${cls}"><span class="n">${label ?? slotNo(d)}</span><span class="v">${d.battery ?? '?'}%</span><span class="m">${marks(d) || '&nbsp;'}</span>${isProblem(d) ? '<span class="box">□</span>' : ''}</div>`;
+  }
+
+  // 一台車一張：上面是這台車要檢查的平板，下面是這台車的格子圖
+  function cartPage(label, list, th, school, now, legend) {
+    const n = list.length ? cartNo(list[0]) : null;
+    const teachers = n != null ? teacherOf(n) : [];
+    const todo = list.filter(isProblem);
+    const teacherTodo = teachers.filter(isProblem);
+    const stale = list.filter((d) => d.flags.includes('stale')).length;
+    const row = (d, where) => `<tr>
+      <td class="ps-where"><b>${where}</b></td>
+      <td class="ps-num">${d.battery ?? '?'}%</td>
+      <td>${d.flags.filter((f) => FLAG[f] && f !== 'stale').map((f) => FLAG[f].t).join('、')}</td>
+      <td class="ps-small">${esc(d.name)}<br>${when(d.reportedAt)} 回報</td>
+      <td class="ps-checks">□ 換線後會充　□ 換一格會充<br>□ 平板充電孔　□ 其他：＿＿＿＿</td></tr>`;
+    const rows = todo.map((d) => row(d, `${slotNo(d)} 號`)).join('') + teacherTodo.map((d) => row(d, '老師機')).join('');
+    const count = todo.length + teacherTodo.length;
+    const cells = list.map((d) => slotCell(d, th)).join('') + teachers.map((d) => slotCell(d, th, '老師')).join('');
+    return `<section class="ps-page">
+      <header class="ps-head"><h1>🔌 ${esc(label)} 巡車單</h1>
+        <p>${esc(school)}・資料時間 ${when(data.generatedAt)}・列印時間 ${now}・共 ${list.length + teachers.length} 台・要檢查 ${count} 台${stale ? `・沒回報 ${stale} 台` : ''}</p></header>
+      ${legend}
+      <h2>一、要檢查的平板（${count} 台）</h2>
+      ${count ? `<table class="ps-table"><thead><tr><th>號碼</th><th>電量</th><th>問題</th><th>裝置名稱／回報時間</th><th>現場檢查結果</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ps-empty">這台車目前沒有需要檢查的平板 🎉</p>'}
+      ${stale ? `<p class="ps-note">另有 ${stale} 台 ${staleDays()} 天以上沒回報（可能沒開機、沒連上 Wi-Fi 或不在車上），格子圖中以「久」與虛線框標示。</p>` : ''}
+      <h2>二、格子圖（號碼＝平板編號）</h2>
+      <section class="ps-cart"><div class="ps-grid">${cells}</div></section>
+      <p class="ps-foot">印出後電量仍會變動，以現場平板右上角的電量為準；修好的平板當晚充飽後，網頁上的標記會自動消失。</p>
+    </section>`;
+  }
+
+  function fillPrintSelect() {
+    const sel = $('#printCart');
+    if (!sel || !data) return;
+    const keep = sel.value;
+    const carts = cartGroups().filter(([, list]) => list[0].kind === 'student').map(([label]) => label);
+    sel.innerHTML = '<option value="">全部車（每車一張）</option>' + carts.map((c) => `<option value="${esc(c)}"${c === keep ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  }
+
   function buildPrintSheet() {
     if (!data) return;
     const th = data.thresholds;
     const school = (data.school && data.school.shortName) || '';
     const now = new Date().toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const todo = data.devices.filter((d) => d.kind === 'student' && isProblem(d))
-      .sort((a, b) => cartIndex(a.cartLabel) - cartIndex(b.cartLabel) || (a.slot ?? 999) - (b.slot ?? 999));
     const legend = `<div class="ps-legend">
       <span><i class="ps-ok"></i>${th.low}% 以上</span><span><i class="ps-low"></i>${th.critical}–${th.low - 1}%</span>
       <span><i class="ps-crit"></i>低於 ${th.critical}%</span><span><i class="ps-stale"></i>${staleDays()} 天以上沒回報</span>
       <span class="ps-key">粗框＋□＝要檢查　危＝低於 ${th.critical}%　低＝低於 ${th.low}%　夜＝半夜沒充飽　續＝連續低電量　久＝很久沒回報</span></div>`;
-    const rows = todo.map((d) => `<tr>
-      <td class="ps-where">${esc(d.cartLabel)}<b>${slotNo(d)} 號</b></td>
-      <td class="ps-num">${d.battery ?? '?'}%</td>
-      <td>${d.flags.filter((f) => FLAG[f] && f !== 'stale').map((f) => FLAG[f].t).join('、')}</td>
-      <td class="ps-small">${esc(d.name)}<br>${when(d.reportedAt)} 回報</td>
-      <td class="ps-checks">□ 換線後會充　□ 換一格會充<br>□ 平板充電孔　□ 其他：＿＿＿＿</td></tr>`).join('');
-    const carts = cartGroups().map(([label, list]) => {
-      const bad = list.filter(isProblem).length;
-      const stale = list.filter((d) => d.flags.includes('stale')).length;
-      const cells = list.map((d) => {
-        let cls;
-        if (d.flags.includes('stale')) cls = 'stale';
-        else if (d.flags.includes('critical')) cls = 'crit';
-        else if ((d.battery ?? 0) < th.low) cls = 'low';
-        else cls = 'ok';
-        if (isProblem(d)) cls += ' flag';
-        return `<div class="ps-slot ${cls}"><span class="n">${slotNo(d)}</span><span class="v">${d.battery ?? '?'}%</span><span class="m">${marks(d) || '&nbsp;'}</span>${isProblem(d) ? '<span class="box">□</span>' : ''}</div>`;
-      }).join('');
-      return `<section class="ps-cart"><h3>${esc(label)}<small>${list.length} 台${bad ? `・要檢查 ${bad} 台` : '・正常'}${stale ? `・沒回報 ${stale} 台` : ''}</small></h3><div class="ps-grid">${cells}</div></section>`;
-    }).join('');
-    const staleCount = data.devices.filter((d) => d.kind === 'student' && d.flags.includes('stale')).length;
-    $('#printSheet').innerHTML = `
-      <header class="ps-head"><h1>🔌 iPad 充電車巡車單</h1>
-        <p>${esc(school)}・資料時間 ${when(data.generatedAt)}・列印時間 ${now}・學生機要檢查 ${todo.length} 台</p></header>
-      ${legend}
-      <h2>一、今天要去檢查的平板（${todo.length} 台）</h2>
-      ${todo.length ? `<table class="ps-table"><thead><tr><th>車／號碼</th><th>電量</th><th>問題</th><th>裝置名稱／回報時間</th><th>現場檢查結果</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ps-empty">目前沒有需要檢查的平板 🎉</p>'}
-      ${staleCount ? `<p class="ps-note">另有 ${staleCount} 台學生機 ${staleDays()} 天以上沒回報（可能沒開機、沒連上 Wi-Fi 或不在車上），格子圖中以「久」與虛線框標示，可以順便確認。</p>` : ''}
-      <h2 class="ps-break">二、各充電車格子圖（號碼＝平板編號）</h2>
-      ${legend}
-      <div class="ps-carts">${carts}</div>
-      <p class="ps-foot">印出後電量仍會變動，以現場平板右上角的電量為準；修好的平板當晚充飽後，網頁上的標記會自動消失。</p>`;
+    const pick = ($('#printCart') && $('#printCart').value) || '';
+    const pages = cartGroups()
+      .filter(([label, list]) => list[0].kind === 'student' && (!pick || label === pick))
+      .map(([label, list]) => cartPage(label, list, th, school, now, legend)).join('');
+    $('#printSheet').innerHTML = pages || '<p class="ps-empty">沒有可以列印的充電車</p>';
   }
 
   $('#printSheetBtn').addEventListener('click', () => {

@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.12.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.13.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -132,7 +132,7 @@
 
   function todoItems() {
     return data.devices
-      .filter((d) => ((d.kind === 'student' && (!d.teacher || pref.showTeacher)) || (pref.showTeacher && d.kind === 'teacher')))
+      .filter((d) => d.kind === 'student' || d.kind === 'teacher')  // 老師機（各車 30 號）一律列入
       .filter((d) => !d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)))
       .sort((a, b) => (isDone(a) - isDone(b)) || ((b.flags.includes('critical') || b.flags.includes('persist')) - (a.flags.includes('critical') || a.flags.includes('persist'))) || (a.battery - b.battery));
   }
@@ -356,9 +356,7 @@
   $('#notifyAll') && $('#notifyAll').addEventListener('click', () => notifyBorrowers(data.devices.filter((d) => lentTo(d) && needsCare(d))));
   $('#notifyTodo') && $('#notifyTodo').addEventListener('click', () => notifyBorrowers(todoItems().filter((d) => !isDone(d))));
   $('#notifyStale') && $('#notifyStale').addEventListener('click', () => notifyBorrowers(data.devices.filter((d) => d.flags.includes('stale'))));
-  $('#showTeacher').checked = pref.showTeacher;
   $('#hideDone').checked = pref.hideDone;
-  $('#showTeacher').addEventListener('change', (e) => { pref.showTeacher = e.target.checked; save(PREF_KEY, pref); renderTodo(); });
   $('#hideDone').addEventListener('change', (e) => { pref.hideDone = e.target.checked; save(PREF_KEY, pref); renderTodo(); });
   $('#reload').addEventListener('click', () => { fetchData().then(() => data && toast('已重新讀取最新資料')); });
   $('#copyList').addEventListener('click', async () => {

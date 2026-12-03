@@ -248,6 +248,7 @@ def build(devs, prev, now):
         out.append({
             "id": did, "name": name, "user": user, "cart": cart, "cartLabel": cart_label,
             "kind": kind, "slot": slot, "teacher": teacher, "model": h.get("model") or "", "battery": bat,
+            "serial": (h.get("serialNumber") or g.get("serialNumber") or "").strip().upper(),
             "reportedAt": iso(rep), "contactAt": iso(contact), "trend": trend,
             "flags": flags, "nightOf": night_of, "history": hist,
         })

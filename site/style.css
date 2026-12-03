@@ -196,9 +196,15 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 .loan-badge.over { background: #fde8e6; color: var(--crit); font-weight: 700; }
 .loan-badge.off { background: #f1eee8; color: #7a6a4f; }
 .slot { position: relative; }
-.lent-dot { position: absolute; top: -7px; right: -6px; z-index: 1; font-size: 10px; line-height: 1; padding: 2px 3px; border-radius: 4px; background: #1d4ed8; color: #fff; }
-.lent-dot.off { background: #8a8f94; }
-.lent-key { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: #1d4ed8; color: #fff; }
+.cart.linked .slot { height: 70px; }
+.slot .who { position: relative; font-size: 11px; font-weight: 700; color: #1d4ed8; white-space: nowrap; }
+.slot .who.off { color: #6b7075; font-weight: 600; }
+.slot .who.free { color: #9aa1a8; font-weight: 500; }
+.slot.lent::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: #1d4ed8; }
+.slot.off { opacity: .6; }
+.cart-loan { margin: -4px 0 10px; padding: 6px 12px; border-radius: 10px; background: #e6efff; color: #1d4ed8; font-weight: 700; font-size: var(--fs-sm); }
+.cart-loan.over { background: #fde8e6; color: var(--crit); }
+.c-lent { background: linear-gradient(#1d4ed8 0 35%, #fff 35%); border: 1px solid #1d4ed8; }
 .stale-item .st { display: block; margin-left: 0; font-size: .85em; }
 .stale-fix { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: #fff8e6; border: 1px solid #f3dca4; font-size: var(--fs-sm); line-height: 1.6; }
 .stale-fix ol { margin: 4px 0 0; padding-left: 1.4em; }
@@ -247,6 +253,8 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
   .ps-slot .n { display: block; font-size: 11pt; font-weight: 800; }
   .ps-slot .v { display: block; font-size: 8.5pt; }
   .ps-slot .m { display: block; font-size: 8.5pt; font-weight: 800; letter-spacing: 0.5px; }
+  .ps-slot .w { display: block; font-size: 7.5pt; font-weight: 700; }
+  .ps-head h1 small { font-size: 11pt; font-weight: 600; margin-left: 2mm; }
   .ps-slot .box { position: absolute; top: 0.3mm; right: 0.8mm; font-size: 9pt; }
   .ps-slot.ok { background: #d7f0df; } .ps-slot.low { background: #ffe2b8; } .ps-slot.crit { background: #f9c9c2; }
   .ps-slot.stale { background: #e6e8ea; border-style: dashed; color: #555; }

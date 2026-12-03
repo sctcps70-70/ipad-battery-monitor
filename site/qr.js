@@ -5,6 +5,8 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const base = new URL('view.html', location.href).href;
+  // 貼紙上方綠色標題帶：白底 logo（反白版）＋「平板車電量」
+  const BAND = `<div class="band"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#fff"/><rect x="17" y="9" width="30" height="46" rx="5" fill="#1f6f5c"/><rect x="21" y="14" width="22" height="34" rx="2" fill="#e6f4ef"/><rect x="21" y="34" width="22" height="14" rx="2" fill="#f0a23b"/><path d="M34 18l-7 10h5l-2 8 7-10h-5z" fill="#1f6f5c"/></svg><span>平板車電量</span></div>`;
 
   function svg(text) {
     if (typeof qrcode !== 'function') return '<p class="note">QR Code 元件載入失敗，請重新整理</p>';
@@ -19,6 +21,7 @@
       if (!c.code) {
         return `<div class="qr-card off" data-no="${c.no}">
         <label class="pick"><input type="checkbox" disabled> 不能列印</label>
+        ${BAND}
         <div class="name">${c.no} 號車</div>
         <div class="no">還沒有車輛代碼</div>
         <div class="how">⚠️ 請等 1 分鐘後按重新整理</div>
@@ -28,13 +31,13 @@
       const url = `${base}?c=${encodeURIComponent(c.code)}`;
       return `<div class="qr-card" data-no="${c.no}">
         <label class="pick"><input type="checkbox" checked> 列印</label>
+        ${BAND}
         <div class="now">目前名稱：${esc(c.label)}（貼紙上不印，改名不用重印）</div>
         <div class="name">${c.no} 號車</div>
         <div class="no">${c.code ? `車輛代碼 <b>${esc(c.code)}</b>` : '（還沒有車輛代碼）'}</div>
         <div class="code">${svg(url)}</div>
-        <div class="how">📱 掃描看這台平板車的電量</div>
-        <div class="note">請連學校 Wi-Fi 再掃描・不用登入</div>
-        <div class="url">${esc(url)}</div>
+        <div class="how">手機掃描，馬上看電量</div>
+        <div class="note">連學校 Wi-Fi・不用登入</div>
       </div>`;
     }).join('');
   }

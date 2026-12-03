@@ -6,7 +6,7 @@
   const REFRESH_MS = 5 * 60 * 1000;
   // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.5.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.6.0'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -65,9 +65,13 @@
   async function fetchData() {
     const st = $('#status');
     try {
-      const res = await fetch(`data.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(res.status);
-      data = await res.json();
+      if (window.__loadData) {
+        data = await window.__loadData();  // 管理者登入版：向 Apps Script 拿資料
+      } else {
+        const res = await fetch(`data.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+      }
       // 清掉已經不存在的打勾紀錄（平板回報新電量後，舊的勾自動失效）
       const valid = new Set(data.devices.map(doneKey));
       done = Object.fromEntries(Object.entries(done).filter(([k]) => valid.has(k)));

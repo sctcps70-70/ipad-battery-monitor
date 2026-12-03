@@ -177,6 +177,7 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 .cd-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .cd-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 6px; }
 .cd-table td { padding: 3px 4px; }
+.cd-table .cd-code { font-family: ui-monospace, Menlo, monospace; font-weight: 700; letter-spacing: .05em; white-space: nowrap; color: var(--muted); }
 .cd-table input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #cfcac0; border-radius: 8px; font: inherit; }
 .cd-table td:first-child input { width: 64px; }
 .cd-table td:nth-child(3) input { width: 64px; }

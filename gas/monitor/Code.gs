@@ -70,11 +70,14 @@ function verify_(idToken) {
 function doPost(e) {
   var body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad json' }); }
-  if (body.action === 'view' || body.action === 'notify') {
+  if (body.action === 'view' || body.action === 'notify' || body.action === 'notifyPreview') {
     var email;
     try { email = verify_(body.idToken); } catch (err) { return json_({ ok: false, error: err.message }); }
+    if (body.action === 'notifyPreview') {
+      try { return json_(notifyPreview_(body.deviceIds)); } catch (err) { return json_({ ok: true, error: err.message, drafts: [], skipped: [] }); }
+    }
     if (body.action === 'notify') {
-      try { return json_(notifyBorrowers_(body.deviceIds, email)); } catch (err) { return json_({ ok: true, error: err.message, sent: [], skipped: [] }); }
+      try { return json_(notifyBorrowers_(body, email)); } catch (err) { return json_({ ok: true, error: err.message, sent: [], skipped: [] }); }
     }
     return ContentService.createTextOutput(withLoans_(readData_())).setMimeType(ContentService.MimeType.JSON);
   }
@@ -184,7 +187,8 @@ function checkData() {
 }
 
 // ── 結合「資訊設備借用歸還系統」（equipment-loan）──────────────────
-// 設備名稱「105IT-平板電腦#1-189(...)」：#車號-iPad編號，iPad編號＝Jamf 行動裝置 ID
+// 設備名稱「105IT-平板電腦#8-124(...)」：#車號-流水號；流水號＝Jamf 裝置名稱「iPad 124_8-STU04」的 124
+// （不是 Jamf 行動裝置 ID）。對到後一律用借用系統的「設備編號」（PC000258）當唯一識別。
 // 指令碼屬性 LOAN_SHEET_ID：equipment-loan 的試算表 ID（只讀，不會改借用資料）
 var LOAN_SHEETS = { equipment: '設備清冊', loans: '借用紀錄', users: '使用者' };
 var ACTIVE_LOAN = ['借出中', '逾期'];
@@ -195,7 +199,7 @@ function borrowerKey_(phone) {
 }
 function ymd_(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd') : String(v || '').trim(); }
 
-/** 讀借用系統：回傳 { byJamfId: {id: {...}}, emails: {borrowerKey: email} } */
+/** 讀借用系統：回傳 { byNo: {流水號: [設備...]}, byCart: {車號: 整車借用}, emails: {borrowerKey: email} } */
 function loanIndex_() {
   var sid = prop_('LOAN_SHEET_ID');
   if (!sid) return null;
@@ -214,7 +218,7 @@ function loanIndex_() {
     var p = loanPhone_(r[0]); if (p && r[2] && r[7] !== false) emails[borrowerKey_(p)] = String(r[2]).trim();
   });
   var today = ymd_(new Date());
-  var byJamfId = {}, byCart = {};
+  var byNo = {}, byCart = {};
   var loanOf = function (r) {
     var loan = loans[String(r[8] || '').trim()];
     if (!loan || ACTIVE_LOAN.indexOf(loan.status) < 0) return null;
@@ -233,9 +237,27 @@ function loanIndex_() {
     var info = { equipId: String(r[0]).trim(), equipName: name.trim(), status: String(r[7] || '').trim(), loanCart: Number(m[1]) };
     var loan = loanOf(r);
     if (loan) info.loan = loan;
-    byJamfId[String(Number(m[2]))] = info;
+    var k = String(Number(m[2]));
+    (byNo[k] || (byNo[k] = [])).push(info);
   });
-  return { byJamfId: byJamfId, byCart: byCart, emails: emails };
+  return { byNo: byNo, byCart: byCart, emails: emails };
+}
+
+/** Jamf 裝置名稱裡的流水號：「iPad 124_8-STU04」→ 124 */
+function jamfNo_(d) {
+  var m = /^iPad\s*0*(\d+)/i.exec(String(d.name || ''));
+  return m ? String(Number(m[1])) : null;
+}
+
+/** 找這台平板在借用系統的設備：流水號對；同號有兩筆時再用車號分辨 */
+function findEquip_(d, idx) {
+  var no = jamfNo_(d);
+  var list = no ? idx.byNo[no] : null;
+  if (!list || !list.length) return null;
+  if (list.length === 1) return list[0];
+  var n = jamfCart_(d);
+  var hit = list.filter(function (e) { return e.loanCart === n; });
+  return hit.length === 1 ? hit[0] : null;
 }
 
 /** Jamf 的實際車號：3-STU10 → 3；老師機 TEA03 → 3 */
@@ -249,7 +271,7 @@ function jamfCart_(d) {
 /** 把借用資訊套到每台平板：單台借用優先；整台車借出時，車上沒有單獨借用的平板也算借出 */
 function applyLoans_(devices, idx) {
   (devices || []).forEach(function (d) {
-    var info = idx.byJamfId[String(Number(d.id))];
+    var info = findEquip_(d, idx);
     var e = info ? JSON.parse(JSON.stringify(info)) : null;
     var n = jamfCart_(d);
     var cart = n != null ? idx.byCart[String(n)] : null;
@@ -278,8 +300,8 @@ function withLoans_(text) {
   return JSON.stringify(data);
 }
 
-/** 網頁按「通知借用人」：依借用人分組寄信 */
-function notifyBorrowers_(deviceIds, adminEmail) {
+/** 依借用人把平板分組（只算借出中的） */
+function groupByBorrower_(deviceIds) {
   var idx = loanIndex_();
   if (!idx) throw new Error('尚未設定 LOAN_SHEET_ID');
   var data = JSON.parse(readData_() || '{"devices":[]}');
@@ -292,42 +314,78 @@ function notifyBorrowers_(deviceIds, adminEmail) {
     var g = groups[info.loan.bk] || (groups[info.loan.bk] = { loan: info.loan, items: [] });
     g.items.push({ d: d, info: info });
   });
-  var label = { critical: '電量危險', low: '電量偏低', night: '半夜沒充飽', persist: '連續低電量', stale: '很久沒更新電量' };
-  var sent = [];
-  Object.keys(groups).forEach(function (bk) {
-    var g = groups[bk], to = idx.emails[bk];
+  return { idx: idx, groups: groups, skipped: skipped };
+}
+
+var FLAG_LABEL = { critical: '電量危險', low: '電量偏低', night: '半夜沒充飽', persist: '連續低電量', stale: '很久沒更新電量' };
+
+/** 預設的信件內容（管理者在網頁上可以再修改） */
+function draftOf_(g) {
+  var rows = g.items.map(function (x) {
+    var issues = (x.d.flags || []).map(function (f) { return FLAG_LABEL[f]; }).filter(Boolean).join('、') || '請確認電量';
+    var place = x.d.cartLabel + (x.d.slot == null ? '' : ' ' + ('0' + x.d.slot).slice(-2) + ' 號');
+    var equip = x.info.equipId ? x.info.equipId + '｜' + x.info.equipName.replace(/\(.*\)$/, '') : '';
+    return '・' + (equip ? equip + '（' + place + '）' : place) + '：電量 ' + (x.d.battery == null ? '?' : x.d.battery) + '%（' + issues + '）';
+  });
+  var body = [g.loan.name + ' 您好：', '',
+    '您借用的平板電腦，電量監控站發現下列狀況，請協助處理：', ''].concat(rows).concat(['',
+    '處理方式：',
+    '1. 請把平板插上充電線充電，確認螢幕出現充電閃電符號。',
+    '2. 若標示「很久沒更新電量」：請開機並連上學校 Wi-Fi，保持開機幾分鐘，系統下一輪（約 30 分鐘）就會更新。',
+    '3. 若充電線或平板有問題，請帶到資訊組檢查。', '',
+    '應歸還日：' + (g.loan.due || '—'), '',
+    '清華附小資訊組 敬上']).join('\n');
+  return { subject: '【平板電量提醒】請協助充電或確認平板（' + g.items.length + ' 台）', body: body };
+}
+
+/** 網頁按「通知借用人」第一步：產生每位借用人的信件草稿（不寄出；不含 Email 與手機） */
+function notifyPreview_(deviceIds) {
+  var r = groupByBorrower_(deviceIds);
+  var drafts = Object.keys(r.groups).map(function (bk) {
+    var g = r.groups[bk], dr = draftOf_(g);
+    return { bk: bk, name: g.loan.name, unit: g.loan.unit, seat: g.loan.seat, hasEmail: !!r.idx.emails[bk],
+      count: g.items.length, deviceIds: g.items.map(function (x) { return String(x.d.id); }),
+      equipIds: g.items.map(function (x) { return x.info.equipId || ''; }), subject: dr.subject, body: dr.body };
+  });
+  return { ok: true, drafts: drafts, skipped: r.skipped };
+}
+
+/** 第二步：寄出管理者確認／修改過的信。收件人一律由伺服器依借用紀錄決定，網頁不能指定 Email */
+function notifyBorrowers_(req, adminEmail) {
+  var drafts = req.drafts || [];
+  var ids = [];
+  drafts.forEach(function (x) { ids = ids.concat(x.deviceIds || []); });
+  var r = groupByBorrower_(ids);
+  var sent = [], skipped = r.skipped.slice();
+  drafts.forEach(function (x) {
+    var g = r.groups[x.bk];
+    if (!g) { skipped.push(String(x.bk)); return; }
+    var mine = (x.deviceIds || []).every(function (id) { return g.items.some(function (it) { return String(it.d.id) === String(id); }); });
+    if (!mine) { skipped.push(g.loan.name + '（平板與借用人不符）'); return; }
+    var to = r.idx.emails[x.bk];
     if (!to) { skipped.push(g.loan.name + '（沒有 Email）'); return; }
-    var rows = g.items.map(function (x) {
-      var issues = (x.d.flags || []).map(function (f) { return label[f]; }).filter(Boolean).join('、') || '請確認電量';
-      return '・' + (x.info.equipName || (x.d.cartLabel + ' ' + (x.d.slot == null ? '' : x.d.slot + ' 號'))) + '：電量 ' + (x.d.battery == null ? '?' : x.d.battery) + '%（' + issues + '）';
-    });
-    var body = [g.loan.name + ' 您好：', '',
-      '您借用的平板電腦，電量監控站發現下列狀況，請協助處理：', ''].concat(rows).concat(['',
-      '處理方式：',
-      '1. 請把平板插上充電線充電，確認螢幕出現充電閃電符號。',
-      '2. 若標示「很久沒更新電量」：請開機並連上學校 Wi-Fi，保持開機幾分鐘，系統下一輪（約 30 分鐘）就會更新。',
-      '3. 若充電線或平板有問題，請帶到資訊組檢查。', '',
-      '應歸還日：' + (g.loan.due || '—'), '',
-      '清華附小資訊組 敬上']).join('\n');
-    MailApp.sendEmail({ to: to, replyTo: adminEmail, subject: '【平板電量提醒】請協助充電或確認平板（' + g.items.length + ' 台）', body: body });
+    var dr = draftOf_(g);
+    var subject = String(x.subject || dr.subject).replace(/[\r\n]+/g, ' ').slice(0, 200);
+    var body = String(x.body || dr.body).slice(0, 10000);
+    MailApp.sendEmail({ to: to, replyTo: adminEmail, subject: subject, body: body });
     sent.push({ name: g.loan.name, count: g.items.length });
   });
   console.log('通知借用人：' + adminEmail + ' 寄出 ' + sent.length + ' 位');
   return { ok: true, sent: sent, skipped: skipped };
 }
 
-/** 測試用：檢查借用系統的車號和 Jamf 車號是否對得起來 */
+/** 測試用：檢查 Jamf 平板和借用系統對不對得起來（用裝置名稱的流水號） */
 function checkLoanLink() {
   var idx = loanIndex_();
   var d = JSON.parse(readData_() || '{"devices":[]}');
-  var matched = 0, same = 0, diff = [];
+  var matched = 0, same = 0, diff = [], miss = [];
   (d.devices || []).forEach(function (x) {
-    var info = idx.byJamfId[String(Number(x.id))];
-    if (!info) return;
+    var info = findEquip_(x, idx);
+    if (!info) { if (miss.length < 40) miss.push(x.name); return; }
     matched++;
-    var m = /^(\d+)-/.exec(String(x.cart || ''));
-    if (m && Number(m[1]) === info.loanCart) same++; else if (diff.length < 8) diff.push(x.name + ' / ' + x.cartLabel + ' ↔ ' + info.equipName);
+    if (info.loanCart === jamfCart_(x)) same++; else if (diff.length < 15) diff.push(x.name + '（Jamf ' + x.cartLabel + '）↔ ' + info.equipId + ' ' + info.equipName);
   });
   console.log('Jamf 平板 ' + (d.devices || []).length + ' 台，借用系統對到 ' + matched + ' 台，車號一致 ' + same + ' 台');
-  if (diff.length) console.log('不一致範例：\n' + diff.join('\n'));
+  if (diff.length) console.log('車號不一致：\n' + diff.join('\n'));
+  if (miss.length) console.log('借用系統找不到：' + miss.join('、'));
 }

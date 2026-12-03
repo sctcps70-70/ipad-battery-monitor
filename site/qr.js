@@ -16,7 +16,16 @@
 
   function render(carts) {
     $('#qrSheet').innerHTML = carts.map((c) => {
-      const url = c.code ? `${base}?c=${encodeURIComponent(c.code)}` : `${base}?cart=${c.no}`;
+      if (!c.code) {
+        return `<div class="qr-card off" data-no="${c.no}">
+        <label class="pick"><input type="checkbox" disabled> 不能列印</label>
+        <div class="name">${c.no} 號車</div>
+        <div class="no">還沒有車輛代碼</div>
+        <div class="how">⚠️ 請等 1 分鐘後按重新整理</div>
+        <div class="note">沒有代碼的 QR Code 不會印出來，避免貼到會失效的貼紙</div>
+      </div>`;
+      }
+      const url = `${base}?c=${encodeURIComponent(c.code)}`;
       return `<div class="qr-card" data-no="${c.no}">
         <label class="pick"><input type="checkbox" checked> 列印</label>
         <div class="now">目前名稱：${esc(c.label)}（貼紙上不印，改名不用重印）</div>
@@ -46,18 +55,21 @@
         (body.cartDefs || []).forEach((c) => nos.set(c.no, { label: c.label || `${c.no} 號車`, code: c.code || '' }));
         (body.devices || []).forEach((d) => { const m = /^(\d+)-STU$/.exec(d.cart || ''); if (m && !nos.has(Number(m[1]))) nos.set(Number(m[1]), { label: d.cartLabel, code: '' }); });
         carts = [...nos.entries()].sort((a, b) => a[0] - b[0]).map(([no, v]) => ({ no, label: v.label, code: v.code }));
-        $('#qrHint').textContent = `共 ${carts.length} 台平板車。QR Code 用的是每台車固定的「車輛代碼」，之後改名、換班、換車號、平板搬來搬去都不用重印。`;
+        const miss = carts.filter((c) => !c.code).length;
+        $('#qrHint').textContent = miss
+          ? `共 ${carts.length} 台平板車，其中 ${miss} 台還沒拿到車輛代碼（系統剛更新，資料最多 5 分鐘才會換新）。請稍等再按重新整理。`
+          : `共 ${carts.length} 台平板車。QR Code 用的是每台車固定的「車輛代碼」，之後改名、換班、換車號、平板搬來搬去都不用重印。`;
       }
     } catch (e) { /* 用預設的 1～9 號車 */ }
     if (!carts.length) {
-      carts = Array.from({ length: 9 }, (_, i) => ({ no: i + 1, label: `${i + 1} 號車` }));
+      carts = Array.from({ length: 9 }, (_, i) => ({ no: i + 1, label: `${i + 1} 號車`, code: '' }));
       $('#qrHint').textContent = '讀不到平板車清單（要在學校網路才讀得到）。請到學校網路再開這頁，才會印出含「車輛代碼」的 QR Code。';
     }
     render(carts);
   }
 
   $('#qrSheet').addEventListener('change', (e) => { const card = e.target.closest('.qr-card'); if (card) card.classList.toggle('off', !e.target.checked); });
-  $('#qrAll').addEventListener('click', () => document.querySelectorAll('.qr-card').forEach((c) => { c.querySelector('input').checked = true; c.classList.remove('off'); }));
+  $('#qrAll').addEventListener('click', () => document.querySelectorAll('.qr-card').forEach((c) => { const i = c.querySelector('input'); if (i.disabled) return; i.checked = true; c.classList.remove('off'); }));
   $('#qrNone').addEventListener('click', () => document.querySelectorAll('.qr-card').forEach((c) => { c.querySelector('input').checked = false; c.classList.add('off'); }));
   // 只算勾選的卡片，每 4 張換一頁
   window.addEventListener('beforeprint', () => {

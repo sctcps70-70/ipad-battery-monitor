@@ -91,6 +91,8 @@
   window.__notifyPreview = (deviceIds) => call('notifyPreview', { deviceIds });
   // 第二步：寄出（可修改主旨與內容；收件人由伺服器依借用紀錄決定）→ { sent: [{name,count}], skipped }
   window.__notify = (drafts) => call('notify', { drafts });
+  // 位置管理／平板車設定（回寫借用系統）
+  window.__adminCall = (action, payload) => call(action, payload);
 
   window.__logout = () => {
     try { google.accounts.id.disableAutoSelect(); } catch { /* 還沒載入 */ }

@@ -292,7 +292,7 @@ function notifyBorrowers_(deviceIds, adminEmail) {
     var g = groups[info.loan.bk] || (groups[info.loan.bk] = { loan: info.loan, items: [] });
     g.items.push({ d: d, info: info });
   });
-  var label = { critical: '電量危險', low: '電量偏低', night: '半夜沒充飽', persist: '連續低電量', stale: '很久沒回報' };
+  var label = { critical: '電量危險', low: '電量偏低', night: '半夜沒充飽', persist: '連續低電量', stale: '很久沒更新電量' };
   var sent = [];
   Object.keys(groups).forEach(function (bk) {
     var g = groups[bk], to = idx.emails[bk];
@@ -305,7 +305,7 @@ function notifyBorrowers_(deviceIds, adminEmail) {
       '您借用的平板電腦，電量監控站發現下列狀況，請協助處理：', ''].concat(rows).concat(['',
       '處理方式：',
       '1. 請把平板插上充電線充電，確認螢幕出現充電閃電符號。',
-      '2. 若標示「很久沒回報」：請開機並連上學校 Wi-Fi，保持開機幾分鐘，系統下一輪（約 30 分鐘）就會更新。',
+      '2. 若標示「很久沒更新電量」：請開機並連上學校 Wi-Fi，保持開機幾分鐘，系統下一輪（約 30 分鐘）就會更新。',
       '3. 若充電線或平板有問題，請帶到資訊組檢查。', '',
       '應歸還日：' + (g.loan.due || '—'), '',
       '清華附小資訊組 敬上']).join('\n');

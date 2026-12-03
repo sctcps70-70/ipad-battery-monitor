@@ -80,14 +80,17 @@
     return body;
   };
 
-  // 通知借用人（寄 Email）：回傳 { sent: [{name,count}], skipped: [...] }
-  window.__notify = async (deviceIds) => {
+  async function call(action, payload) {
     const t = await getToken();
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'notify', idToken: t, deviceIds }) });
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action, idToken: t }, payload)) });
     const body = await res.json();
     if (body && body.ok === false) { invalid(body.error || '請重新登入'); throw new Error(body.error); }
     return body;
-  };
+  }
+  // 通知借用人第一步：拿每位借用人的信件草稿 { drafts: [{bk,name,unit,seat,hasEmail,count,deviceIds,subject,body}], skipped }
+  window.__notifyPreview = (deviceIds) => call('notifyPreview', { deviceIds });
+  // 第二步：寄出（可修改主旨與內容；收件人由伺服器依借用紀錄決定）→ { sent: [{name,count}], skipped }
+  window.__notify = (drafts) => call('notify', { drafts });
 
   window.__logout = () => {
     try { google.accounts.id.disableAutoSelect(); } catch { /* 還沒載入 */ }

@@ -6,6 +6,12 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let data = null;
+  // 平板車上的 QR Code：view.html?c=車輛代碼（每台車固定，改名、換車號、換平板都不用重印）；舊的 ?cart=車號 也可以
+  const qs = new URLSearchParams(location.search);
+  const urlCode = (qs.get('c') || '').trim().toUpperCase();
+  const urlNo = Number(qs.get('cart')) || null;
+  const urlCart = urlCode || urlNo;
+  let urlApplied = false, notFound = '';
 
   const PROBLEM = ['critical', 'low', 'night', 'persist'];
   const isStale = (d) => d.flags.includes('stale') || d.battery == null;
@@ -34,12 +40,20 @@
   function render() {
     const all = groups();
     let pick = $('#vwCart').value;
+    if (urlCart && !urlApplied) {
+      urlApplied = true;
+      const def = urlCode ? (data.cartDefs || []).find((c) => String(c.code || '').toUpperCase() === urlCode) : null;
+      const no = def ? def.no : urlNo;
+      const hit = no && all.find(([, list]) => list.some((d) => d.cart === `${no}-STU`));
+      if (hit) pick = hit[0];
+      else if (urlCode && !def) notFound = `找不到代碼 ${urlCode} 的平板車，先顯示全部。`;
+    }
     if (pick && !all.some(([k]) => k === pick)) pick = '';
     const sel = $('#vwCart'), keep = pick;
     sel.innerHTML = '<option value="">全部平板車</option>' + all.map(([k]) => `<option ${k === keep ? 'selected' : ''}>${esc(k)}</option>`).join('');
     const shown = pick ? all.filter(([k]) => k === pick) : all;
     $('#vwTitle').textContent = pick ? `🛒 ${pick}` : '🛒 全部平板車';
-    $('#vwStatus').textContent = `資料更新於 ${when(data.generatedAt)}（${ago(data.generatedAt)}）`;
+    $('#vwStatus').textContent = `${notFound}資料更新於 ${when(data.generatedAt)}（${ago(data.generatedAt)}）`;
     $('#vwCarts').classList.toggle('one', !!pick);
     $('#vwCarts').innerHTML = shown.map(([k, list]) => {
       const bad = list.filter((d) => !isStale(d) && d.flags.some((f) => PROBLEM.includes(f))).length;
@@ -83,7 +97,7 @@
     }
   }
 
-  try { const saved = localStorage.getItem(PICK_KEY); if (saved) $('#vwCart').innerHTML += `<option selected>${esc(saved)}</option>`; } catch (e) { /* 無痕模式 */ }
+  try { const saved = localStorage.getItem(PICK_KEY); if (saved && !urlCart) $('#vwCart').innerHTML += `<option selected>${esc(saved)}</option>`; } catch (e) { /* 無痕模式 */ }
   $('#vwCart').addEventListener('change', (e) => { try { localStorage.setItem(PICK_KEY, e.target.value); } catch (x) { /* 無痕模式 */ } if (data) render(); });
   $('#vwReload').addEventListener('click', load);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && data && Date.now() - Date.parse(data.generatedAt) > 10 * 60000) load(); });

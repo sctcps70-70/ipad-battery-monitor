@@ -28,7 +28,7 @@
 <meta name="twitter:title" content="iPad 電量監控站｜清華附小資訊組">
 <meta name="twitter:description" content="每 30 分鐘自動從 Jamf 巡查全校 iPad 電量，找出可能沒插好或壞掉的充電線。">
 <meta name="twitter:image" content="https://cagoooo.github.io/ipad-battery-monitor/og.png?v=1.3.0">
-<link rel="stylesheet" href="style.css?v=1.10.0">
+<link rel="stylesheet" href="style.css?v=1.11.0">
 </head>
 <body>
 <header class="top">
@@ -89,6 +89,7 @@
         <span><i class="c-stale"></i><b data-t="staleDays">3</b> 天以上沒更新電量</span>
         <span><i class="c-lent"></i>借出中（下方是借用人）</span>
       </div>
+      <div class="controls"><button class="btn" id="notifyAll" type="button" title="寄 Email 給所有有要處理平板的借用人（寄出前可以先看內容、挑人）">📧 通知借用人</button></div>
     </div>
     <div id="carts" class="carts"></div>
   </section>
@@ -116,6 +117,10 @@
   </section>
 </main>
 
+<dialog id="notifyDlg" class="detail notify-dlg">
+  <form method="dialog"><button class="close" aria-label="關閉">✕</button></form>
+  <div id="notifyBody"></div>
+</dialog>
 <dialog id="detail" class="detail">
   <form method="dialog"><button class="close" aria-label="關閉">✕</button></form>
   <div id="detailBody"></div>
@@ -137,7 +142,7 @@
     <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
       <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
       <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span><span data-school="fullName">國立清華大學附設實驗國民小學</span></span></p>
-    <p class="version-tag">v1.10.0</p>
+    <p class="version-tag">v1.11.0</p>
   </div>
 </footer>
 
@@ -158,7 +163,7 @@
   </div>
 </div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="auth.js?v=1.10.0"></script>
-<script src="app.js?v=1.10.0"></script>
+<script src="auth.js?v=1.11.0"></script>
+<script src="app.js?v=1.11.0"></script>
 </body>
 </html>

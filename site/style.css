@@ -210,6 +210,7 @@ main { padding: clamp(16px, 2vw, 28px) 0 40px; display: grid; gap: clamp(16px, 2
 .loan-badge.off { background: #f1eee8; color: #7a6a4f; }
 .slot { position: relative; }
 .cart.linked .slot { height: 70px; }
+.slot .n .tch { font-size: 10px; margin-left: 1px; color: #6b7075; }
 .slot .who { position: relative; font-size: 11px; font-weight: 700; color: #1d4ed8; white-space: nowrap; }
 .slot .who.off { color: #6b7075; font-weight: 600; }
 .slot .who.free { color: #9aa1a8; font-weight: 500; }

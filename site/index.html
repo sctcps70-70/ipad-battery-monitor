@@ -28,7 +28,7 @@
 <meta name="twitter:title" content="iPad 電量監控站｜清華附小資訊組">
 <meta name="twitter:description" content="每 30 分鐘自動從 Jamf 巡查全校 iPad 電量，找出可能沒插好或壞掉的充電線。">
 <meta name="twitter:image" content="https://cagoooo.github.io/ipad-battery-monitor/og.png?v=1.3.0">
-<link rel="stylesheet" href="style.css?v=1.7.0">
+<link rel="stylesheet" href="style.css?v=1.8.0">
 </head>
 <body>
 <header class="top">
@@ -45,7 +45,7 @@
       <span class="login-user" id="loginUser"></span>
       <button class="btn-ghost" id="logoutBtn" type="button" hidden onclick="window.__logout()">登出</button>
       <button class="btn-ghost" id="reload" type="button" title="重新讀取">↻ 重新整理</button>
-      <select class="btn-ghost" id="printCart" aria-label="要列印哪一台車" title="選一台車只印那台；選全部會每車各印一張"><option value="">全部車（每車一張）</option></select>
+      <select class="btn-ghost" id="printCart" aria-label="要列印哪一台車" title="依充電車或依借用人列印"><option value="">全部車（每車一張）</option></select>
       <button class="btn-ghost" id="printSheetBtn" type="button" title="依選擇的車印出巡車單（一車一張），帶到現場比對">🖨️ 列印巡車單</button>
     </div>
   </div>
@@ -70,6 +70,7 @@
         <label class="chk"><input type="checkbox" id="showTeacher"> 包含老師機</label>
         <label class="chk"><input type="checkbox" id="hideDone"> 隱藏已檢查</label>
         <button class="btn" id="copyList" type="button">📋 複製清單</button>
+        <button class="btn" id="notifyTodo" type="button" title="寄 Email 給這些平板的借用人">📧 通知借用人</button>
       </div>
     </div>
     <div id="todoList" class="todo-list"></div>
@@ -86,6 +87,7 @@
         <span><i class="c-low"></i><b data-t="critical">20</b>–<b data-t="lowMinus1">49</b>%</span>
         <span><i class="c-crit"></i>低於 <b data-t="critical">20</b>%</span>
         <span><i class="c-stale"></i><b data-t="staleDays">3</b> 天以上沒回報</span>
+        <span><b class="lent-key">借</b> 借出中</span>
       </div>
     </div>
     <div id="carts" class="carts"></div>
@@ -97,6 +99,7 @@
         <h2>📴 很久沒回報的平板</h2>
         <p class="hint">超過 <b data-t="staleDays">3</b> 天沒跟 Jamf 聯絡，畫面上的電量是舊的。可能沒電關機、關在櫃子裡、沒連網或遺失，建議找出來開機連上 Wi-Fi。</p>
       </div>
+      <div class="controls"><button class="btn" id="notifyStale" type="button" title="寄 Email 給借出中的沒回報平板的借用人">📧 通知借用人</button></div>
     </div>
     <div id="staleList" class="stale-list"></div>
   </section>
@@ -108,7 +111,7 @@
       <li><strong>每次都請平板主動回報</strong>：每次抓資料時，系統也會請所有平板馬上回報電量；有開機、連上 Wi-Fi 的平板幾分鐘內就會回報，下一次抓資料（約 30 分鐘後）就會顯示在網頁上。關機、沒連網的平板回報不了，所以每台都會標示「多久前回報」，時間越久越不準。</li>
       <li><strong>怎樣算有問題</strong>：低於 <b data-t="low">50</b>% 要追蹤、低於 <b data-t="critical">20</b>% 是危險；學生車的平板如果半夜（<b data-t="nightStart">0:00</b>–<b data-t="nightEnd">7:30</b>）回報時還不到 <b data-t="nightFull">80</b>%，或連續兩次回報都低於 <b data-t="low">50</b>% 沒回升，很可能是充電線出問題。</li>
       <li><strong>開源分享</strong>：程式碼公開在 <a href="https://github.com/cagoooo/ipad-battery-monitor" target="_blank" rel="noopener noreferrer">GitHub</a>，其他學校可以照說明改成自己的版本。</li>
-      <li><strong>不會放個人資料</strong>：這個頁面只顯示平板編號、電量與回報時間，不顯示序號、網路位址等資訊。</li>
+      <li><strong>只有管理者看得到</strong>：要用管理者的 Google 帳號登入才會載入資料；借用人姓名來自「資訊設備借用歸還系統」，不顯示手機、Email、序號與網路位址。</li>
     </ol>
   </section>
 </main>
@@ -134,7 +137,7 @@
     <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
       <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
       <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span><span data-school="fullName">國立清華大學附設實驗國民小學</span></span></p>
-    <p class="version-tag">v1.7.0</p>
+    <p class="version-tag">v1.8.0</p>
   </div>
 </footer>
 
@@ -155,7 +158,7 @@
   </div>
 </div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="auth.js?v=1.7.0"></script>
-<script src="app.js?v=1.7.0"></script>
+<script src="auth.js?v=1.8.0"></script>
+<script src="app.js?v=1.8.0"></script>
 </body>
 </html>

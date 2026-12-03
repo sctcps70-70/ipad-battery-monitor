@@ -80,6 +80,15 @@
     return body;
   };
 
+  // 通知借用人（寄 Email）：回傳 { sent: [{name,count}], skipped: [...] }
+  window.__notify = async (deviceIds) => {
+    const t = await getToken();
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'notify', idToken: t, deviceIds }) });
+    const body = await res.json();
+    if (body && body.ok === false) { invalid(body.error || '請重新登入'); throw new Error(body.error); }
+    return body;
+  };
+
   window.__logout = () => {
     try { google.accounts.id.disableAutoSelect(); } catch { /* 還沒載入 */ }
     token = null;

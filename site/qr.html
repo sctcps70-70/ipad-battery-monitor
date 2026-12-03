@@ -11,28 +11,33 @@
   .qr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 16px 0; }
   .qr-bar .hint { flex: 1 1 320px; }
   .qr-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-  .qr-card { position: relative; background: #fff; border: 2px solid var(--ink); border-radius: 16px; padding: 18px 16px 14px; text-align: center; break-inside: avoid; }
+  .qr-card { position: relative; background: #fff; color: #1b1b1b; border: 2px solid #1f6f5c; border-radius: 16px; overflow: hidden; text-align: center; padding-bottom: 14px; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .qr-card.off { opacity: .35; }
-  .qr-card .pick { position: absolute; top: 10px; left: 12px; font-size: 13px; color: var(--muted); }
-  .qr-card .name { font-size: 30px; font-weight: 900; margin: 6px 0 2px; }
-  .qr-card .no { font-size: 15px; color: var(--muted); margin-bottom: 10px; }
-  .qr-card .now { font-size: 12px; color: var(--muted); margin-top: 18px; }
-  .qr-card .no b { font-family: ui-monospace, Menlo, monospace; font-size: 18px; color: var(--ink); letter-spacing: .08em; }
-  .qr-card .code svg { width: 72%; height: auto; display: block; margin: 0 auto; }
-  .qr-card .how { font-size: 15px; font-weight: 700; margin: 10px 0 4px; }
-  .qr-card .note { font-size: 12px; color: var(--muted); }
-  .qr-card .url { font-size: 10px; color: var(--muted); word-break: break-all; margin-top: 6px; }
+  .qr-card .pick { position: absolute; top: 6px; right: 10px; font-size: 12px; color: #fff; }
+  .qr-card .band { background: #1f6f5c; color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 10px; }
+  .qr-card .band svg { width: 40px; height: 40px; flex: none; }
+  .qr-card .band span { font-size: 28px; font-weight: 900; letter-spacing: .06em; }
+  .qr-card .now { font-size: 12px; color: #666; margin-top: 8px; }
+  .qr-card .name { font-size: 30px; font-weight: 900; margin: 10px 0 2px; }
+  .qr-card .no { font-size: 14px; color: #666; }
+  .qr-card .no b { font-family: ui-monospace, Menlo, monospace; font-size: 18px; color: #1b1b1b; letter-spacing: .08em; }
+  .qr-card .code svg { width: 62%; height: auto; display: block; margin: 10px auto 6px; }
+  .qr-card .how { font-size: 16px; font-weight: 700; }
+  .qr-card .note { font-size: 12px; color: #666; margin-top: 2px; }
   @media print {
     @page { size: A4; margin: 10mm; }
     body { background: #fff; }
-    body > main.qr-main { display: block !important; }
     .top, .qr-bar, .qr-card .pick, .qr-card .now, .qr-card.off { display: none !important; }
     .wrap { max-width: none; padding: 0; }
     .qr-sheet { grid-template-columns: 1fr 1fr; gap: 8mm; }
-    .qr-card { height: 128mm; display: flex; flex-direction: column; justify-content: center; border-width: 1.5px; }
+    .qr-card { height: 128mm; display: flex; flex-direction: column; justify-content: flex-start; border-width: 1.5px; }
     .qr-card.brk { break-after: page; }
-    .qr-card .name { font-size: 26pt; }
-    .qr-card .code svg { width: 62mm; }
+    .qr-card .band { padding: 5mm 3mm; }
+    .qr-card .band svg { width: 13mm; height: 13mm; }
+    .qr-card .band span { font-size: 24pt; }
+    .qr-card .name { font-size: 24pt; margin-top: 4mm; }
+    .qr-card .code svg { width: 58mm; margin: 3mm auto 2mm; }
+    .qr-card .how { font-size: 14pt; }
   }
 </style>
 </head>
@@ -58,6 +63,6 @@
   <div class="qr-sheet" id="qrSheet"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="qr.js?v=1.18.1"></script>
+<script src="qr.js?v=1.18.2"></script>
 </body>
 </html>

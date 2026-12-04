@@ -74,11 +74,37 @@
   $('#qrSheet').addEventListener('change', (e) => { const card = e.target.closest('.qr-card'); if (card) card.classList.toggle('off', !e.target.checked); });
   $('#qrAll').addEventListener('click', () => document.querySelectorAll('.qr-card').forEach((c) => { const i = c.querySelector('input'); if (i.disabled) return; i.checked = true; c.classList.remove('off'); }));
   $('#qrNone').addEventListener('click', () => document.querySelectorAll('.qr-card').forEach((c) => { c.querySelector('input').checked = false; c.classList.add('off'); }));
-  // 只算勾選的卡片，每 4 張換一頁
-  window.addEventListener('beforeprint', () => {
-    let i = 0;
-    document.querySelectorAll('.qr-card').forEach((c) => { c.classList.remove('brk'); if (!c.classList.contains('off') && ++i % 4 === 0) c.classList.add('brk'); });
+  // ── 貼紙套印：A4 一張 4 格（每格 98×136mm，左右邊 6mm、中間 2mm、上下 12.5mm）──
+  const SET_KEY = 'qr-label-offset';
+  try { const o = JSON.parse(localStorage.getItem(SET_KEY) || '{}'); if (o.x != null) $('#qrOffX').value = o.x; if (o.y != null) $('#qrOffY').value = o.y; } catch (e) { /* 無痕模式 */ }
+  function saveOffset() { try { localStorage.setItem(SET_KEY, JSON.stringify({ x: $('#qrOffX').value, y: $('#qrOffY').value })); } catch (e) { /* 無痕模式 */ } }
+  function buildPages() {
+    const skip = Math.max(0, Math.min(3, (Number($('#qrStart').value) || 1) - 1));
+    const x = Number($('#qrOffX').value) || 0, y = Number($('#qrOffY').value) || 0;
+    const cells = [];
+    for (let i = 0; i < skip; i++) cells.push('<div class="lbl blank"></div>');
+    document.querySelectorAll('#qrSheet .qr-card:not(.off)').forEach((c) => {
+      const k = c.cloneNode(true); k.querySelectorAll('.pick, .now').forEach((e) => e.remove());
+      cells.push(`<div class="lbl">${k.innerHTML}</div>`);
+    });
+    let html = '';
+    for (let i = 0; i < cells.length; i += 4) html += `<div class="page" style="padding:${12.5 + y}mm 0 0 ${6 + x}mm">${cells.slice(i, i + 4).join('')}</div>`;
+    $('#qrPages').innerHTML = html;
+    return cells.length - skip;
+  }
+  window.addEventListener('beforeprint', () => { if (!document.body.classList.contains('testing')) buildPages(); });
+  $('#qrPrint').addEventListener('click', () => {
+    saveOffset();
+    if (!buildPages()) { alert('請先勾選要印的平板車'); return; }
+    window.print();
   });
-  $('#qrPrint').addEventListener('click', () => window.print());
+  $('#qrTest').addEventListener('click', () => {
+    saveOffset();
+    const x = Number($('#qrOffX').value) || 0, y = Number($('#qrOffY').value) || 0;
+    $('#qrPages').innerHTML = `<div class="page" style="padding:${12.5 + y}mm 0 0 ${6 + x}mm">${'<div class="lbl test"><b>對位測試</b><span>框線應該剛好在貼紙邊緣</span></div>'.repeat(4)}</div>`;
+    document.body.classList.add('testing');
+    window.print();
+    document.body.classList.remove('testing');
+  });
   load();
 })();
